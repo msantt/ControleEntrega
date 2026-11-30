@@ -1,0 +1,14 @@
+# Sobe só o PostgreSQL para desenvolvimento:  docker compose up -d
+# Outro usuário/senha:  DB_USER=root DB_PASSWORD=password docker compose up -d   (e o mesmo no DATABASE_URL do backend/.env)
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-controle}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-controle}   # só para DEV local; em produção use segredo de verdade
+      POSTGRES_DB: controle_entrega
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+volumes:
+  pgdata:
