@@ -92,6 +92,10 @@ cp .env.example .env
 npm install && npm run dev            # http://localhost:5173
 ```
 
+### Launcher sem janelas de cmd (Windows, PC da empresa)
+
+No PC da empresa, em vez do `iniciar.ps1` (que abre janelas de cmd e ainda usa o `uvicorn app:app` legado), use o launcher: duplo clique no atalho `ControleEntrega` da Área de Trabalho (criado uma vez com `Criar-Atalho-Desktop.ps1`). Ele sobe o backend v6 (`app.main:app`, `127.0.0.1:8000`) e o frontend (`npm run preview`, porta 5173) com `pythonw.exe`, sem nenhuma janela, e abre o navegador em `http://localhost:5173`. Logs em `logs/`; para parar, `Parar-ControleEntrega.ps1`. Detalhes e pré-requisitos em [`LAUNCHER.md`](LAUNCHER.md).
+
 ## Painéis
 | Painel | Para quem | Conteúdo |
 |---|---|---|
