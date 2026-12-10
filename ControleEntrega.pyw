@@ -1,8 +1,12 @@
-# ControleEntrega.pyw — launcher sem console (rodar com pythonw.exe)
+# ControleEntrega.pyw - launcher sem console (rodar com pythonw.exe)
 # Colocar este arquivo na RAIZ do repo ControleEntrega.
 # Duplo clique (via atalho criado por Criar-Atalho-Desktop.ps1) abre o sistema
 # no navegador, sem nenhuma janela de cmd/PowerShell.
 # Logs: <repo>/logs/launcher.log e <repo>/logs/backend.log
+# NOTA: arquivo em ASCII puro de proposito, igual aos .ps1 do launcher.
+# O PowerShell 5.1 le scripts sem BOM como ANSI/Windows-1252, e acentos
+# em UTF-8 quebravam o parser - por isso nada de acento aqui, nem em
+# comentarios, nem em mensagens de log.
 import os
 import subprocess
 import sys
@@ -38,7 +42,7 @@ def find_pythonw():
                       ROOT / ".venv" / "Scripts" / "pythonw.exe"):
         if candidate.exists():
             return str(candidate)
-    # sys.executable aqui já é pythonw.exe quando rodado com pythonw.
+    # sys.executable aqui ja e pythonw.exe quando rodado com pythonw.
     return sys.executable.replace("python.exe", "pythonw.exe")
 
 
@@ -59,7 +63,7 @@ def main():
     log(f"pythonw: {pythonw}")
 
     backend_log = open(LOGS / "backend.log", "a", encoding="utf-8")
-    # CREATE_NO_WINDOW = 0x08000000 — nenhum console para o filho.
+    # CREATE_NO_WINDOW = 0x08000000 - nenhum console para o filho.
     creation = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
     backend = subprocess.Popen(
         [pythonw, "-m", "uvicorn", "app.main:app",
@@ -70,15 +74,15 @@ def main():
     log(f"Backend PID {backend.pid} na porta {BACKEND_PORT}")
 
     if not wait_backend():
-        log("ERRO: backend não respondeu em 60s. Ver logs/backend.log e se o PostgreSQL está rodando.")
+        log("ERRO: backend nao respondeu em 60s. Ver logs/backend.log e se o PostgreSQL esta rodando.")
         return
 
-    # Frontend: usa o build (npm run preview). Se não houver dist/, cai para dev.
+    # Frontend: usa o build (npm run preview). Se nao houver dist/, cai para dev.
     dist = FRONTEND / "dist"
     cmd = ["npm", "run", "preview", "--", "--port", str(FRONTEND_PORT),
            "--host", "127.0.0.1"] if dist.exists() else ["npm", "run", "dev", "--", "--port", str(FRONTEND_PORT)]
     if not dist.exists():
-        log("AVISO: frontend/dist não existe — usando 'npm run dev'. Rode 'npm run build' no frontend para usar preview.")
+        log("AVISO: frontend/dist nao existe - usando 'npm run dev'. Rode 'npm run build' no frontend para usar preview.")
     front_log = open(LOGS / "frontend.log", "a", encoding="utf-8")
     frontend = subprocess.Popen(cmd, cwd=str(FRONTEND), stdout=front_log,
                                 stderr=subprocess.STDOUT, creationflags=creation,
@@ -87,8 +91,8 @@ def main():
 
     time.sleep(2)
     webbrowser.open(FRONTEND_URL)
-    log("Navegador aberto. Launcher em execução em segundo plano.")
-    # Mantém o launcher vivo enquanto backend e frontend rodarem.
+    log("Navegador aberto. Launcher em execucao em segundo plano.")
+    # Mantem o launcher vivo enquanto backend e frontend rodarem.
     try:
         while backend.poll() is None and frontend.poll() is None:
             time.sleep(5)
