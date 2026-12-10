@@ -45,6 +45,15 @@ def atualizar(numero: str, data: PedidoUpdate, db: Session = Depends(get_db)):
     return to_out(PedidoService(db).update(numero, data.model_dump(exclude_unset=True)))
 
 
+# POST com verbo no caminho (e não DELETE) de propósito: cancelar não apaga
+# nada, só muda o status para CANCELADO — é uma ação, não uma exclusão.
+# A permissão é a mesma de excluir (pedidos:excluir, nível 3), porque é
+# uma ação perigosa: pedido cancelado não pode mais ser faturado nem gerar paletes.
+@router.post("/{numero}/cancelar", response_model=PedidoOut, dependencies=[excluir_perm])
+def cancelar(numero: str, db: Session = Depends(get_db)):
+    return to_out(PedidoService(db).cancelar(numero))
+
+
 @router.delete("/{numero}", response_model=Message, dependencies=[excluir_perm])
 def excluir(numero: str, db: Session = Depends(get_db)):
     PedidoService(db).delete(numero)

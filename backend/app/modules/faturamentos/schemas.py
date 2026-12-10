@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.modules.faturamentos.models import FaturamentoStatus
 from app.modules.pedidos.domain import NUMERO_RE
 
 
@@ -19,6 +20,12 @@ class FaturamentoCreate(BaseModel):
         return v.upper()
 
 
+class FaturamentoCancelarIn(BaseModel):
+    # Motivo obrigatório: cancelar NF sem motivo some no histórico e
+    # ninguém consegue explicar o estorno depois.
+    motivo: str = Field(min_length=3, max_length=500)
+
+
 class FaturamentoOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     numero_nf: str
@@ -27,3 +34,5 @@ class FaturamentoOut(BaseModel):
     quantidade: int
     valor: Decimal | None
     emitido_em: date
+    status: FaturamentoStatus
+    motivo_cancelamento: str | None = None

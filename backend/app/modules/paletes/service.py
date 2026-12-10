@@ -7,12 +7,14 @@ from app.modules.acesso import guard
 from app.modules.acesso.catalogo import PERM_POR_STATUS
 from app.modules.auth.models import User
 from app.modules.entregadores.repository import EntregadorRepository
+from app.modules.faturamentos.models import FaturamentoStatus
 from app.modules.faturamentos.repository import FaturamentoRepository
 from app.modules.paletes import domain
 from app.modules.paletes.models import Palete, PaleteEvento, PaleteStatus as S
 from app.modules.paletes.repository import PaleteRepository
 from app.modules.paletes.schemas import PaleteAtual, ResumoFaturamento
 from app.modules.pedidos.domain import calcular_status
+from app.modules.pedidos.models import PedidoStatus
 from app.modules.pedidos.repository import PedidoRepository
 
 MAX_PALETES_POR_GERACAO = 500
@@ -65,6 +67,18 @@ class PaleteService:
         fat = self._fat(nf)
         pedido = fat.pedido
         self.pedidos.get_for_update(pedido.id)  # serializa gerações concorrentes da mesma NF
+
+        # Sem esta checagem, gerar paletes num pedido cancelado faria o
+        # status do pedido voltar para ABERTO/EM_SEPARACAO (o status é
+        # derivado dos paletes) — o cancelamento seria "ressuscitado".
+        # A criação de NF já barra pedido cancelado; a geração barra aqui.
+        if pedido.status == PedidoStatus.CANCELADO:
+            raise Conflict("Pedido cancelado não pode gerar paletes")
+        # NF cancelada também não gera palete: ela foi estornada e o saldo
+        # voltou para o pedido; gerar palete dela criaria etiqueta de uma
+        # NF que não vale mais.
+        if fat.status == FaturamentoStatus.CANCELADA:
+            raise Conflict("NF cancelada não pode gerar paletes")
 
         agg = self.repo.agregado_por_status(fat.id)
         ja = sum(q for s, (_, q) in agg.items() if s != "CANCELADO")
@@ -125,17 +139,45 @@ class PaleteService:
             if not motivo or len(motivo.strip()) < 3:
                 raise Conflict("Informe o motivo da recusa")
             p.motivo = motivo.strip()
+        if para == S.CANCELADO:
+            # Cancelar sem motivo some no histórico: depois ninguém sabe
+            # por que aquele palete foi baixado. Mesma regra da recusa.
+            if not motivo or len(motivo.strip()) < 3:
+                raise Conflict("Informe o motivo do cancelamento")
+            p.motivo = motivo.strip()
+        if para == S.DEVOLVIDO:
+            # Devolver só acontece depois de uma recusa, então o motivo da
+            # recusa já está em p.motivo. Se quem bipou não repetir o motivo,
+            # herda o da recusa — a devolução nunca fica sem motivo na
+            # auditoria, e o fluxo antigo (bipar DEVOLVIDO sem repetir o
+            # motivo) continua funcionando. Sem motivo nenhum, recusa.
+            motivo_efetivo = motivo.strip() if motivo and len(motivo.strip()) >= 3 else p.motivo
+            if not motivo_efetivo or len(motivo_efetivo.strip()) < 3:
+                raise Conflict("Informe o motivo da devolução")
+            p.motivo = motivo_efetivo.strip()
+
+        # Salva ANTES de zerar abaixo: ao reabrir (voltar para AGUARDANDO
+        # ou SEPARADO) o entregador é desvinculado do palete, mas o evento
+        # de auditoria precisa guardar QUEM estava com ele até ali.
+        # Antes deste fix o evento era criado depois do zeramento e perdia
+        # o entregador (ficava None).
+        entregador_evento_id = entregador.id if entregador else p.entregador_id
+        # O motivo do evento também é capturado antes da limpeza abaixo.
+        motivo_evento = motivo.strip() if motivo else p.motivo
         if para in (S.AGUARDANDO, S.SEPARADO):  # reabertura / desfazer carga
             p.entregador_id = None
-            if para == S.AGUARDANDO:
-                p.motivo = None
+            # Limpa o motivo nos dois casos: ao voltar, o motivo antigo
+            # (recusa/cancelamento) não vale mais para o novo ciclo do
+            # palete. Antes só AGUARDANDO limpava; SEPARADO mantinha um
+            # motivo velho na tela.
+            p.motivo = None
 
         p.status = para
         self.db.flush()
         self.repo.add_evento(PaleteEvento(
             palete_id=p.id, de_status=de.value, para_status=para.value, usuario_id=user.id,
-            entregador_id=(entregador.id if entregador else p.entregador_id),
-            motivo=(motivo.strip() if motivo else None), dispositivo_id=dispositivo.id if dispositivo else None,
+            entregador_id=entregador_evento_id,
+            motivo=motivo_evento, dispositivo_id=dispositivo.id if dispositivo else None,
         ))
         pedido_status = self._atualizar_status_pedido(p.pedido_id)
         self.db.commit()
