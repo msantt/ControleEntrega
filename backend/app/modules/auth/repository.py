@@ -2,6 +2,7 @@ from datetime import datetime
 
 from sqlalchemy import func, or_, select, update
 
+from app.core.busca import ESCAPE, padrao_busca
 from app.core.repository import BaseRepository
 from app.modules.auth.models import EmailToken, User
 
@@ -16,8 +17,12 @@ class UserRepository(BaseRepository[User]):
     def list_filtered(self, skip: int, limit: int, q: str | None, status: str | None, cargo_id: int | None):
         stmt = select(User)
         if q:
-            like = f"%{q.strip()}%"
-            stmt = stmt.where(or_(User.email.ilike(like), User.nome.ilike(like)))
+            # Busca por e-mail ou nome, com `padrao_busca` (ver
+            # app/core/busca.py): `%` e `_` digitados são texto literal,
+            # não curinga — sem o escape, buscar por `%` devolveria
+            # todos os usuários.
+            like = padrao_busca(q)
+            stmt = stmt.where(or_(User.email.ilike(like, escape=ESCAPE), User.nome.ilike(like, escape=ESCAPE)))
         if cargo_id:
             stmt = stmt.where(User.cargo_id == cargo_id)
         if status == "pendente":

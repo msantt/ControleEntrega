@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.modules.clientes.models import Cliente
 from app.modules.paletes.models import Palete, PaleteEvento, PaleteStatus
@@ -36,7 +36,15 @@ class DespachoRepository:
         return list(self.db.scalars(select(Cliente).where(Cliente.id.in_(ids))).all()) if ids else []
 
     def coluna(self, status: PaleteStatus, limit: int) -> list[Palete]:
-        stmt = select(Palete).where(Palete.status == status).order_by(Palete.updated_at.desc()).limit(limit)
+        # O card do mapa lê p.pedido.numero, p.faturamento.numero_nf,
+        # p.pedido.cliente.nome e p.entregador.nome de cada palete: mesmo
+        # padrão do lote 3 (joinedload explícito), para a coluna vir num
+        # número fixo de queries, não 1 por palete.
+        stmt = (select(Palete).where(Palete.status == status)
+                .options(joinedload(Palete.pedido).joinedload(Pedido.cliente),
+                         joinedload(Palete.faturamento),
+                         joinedload(Palete.entregador))
+                .order_by(Palete.updated_at.desc()).limit(limit))
         return list(self.db.scalars(stmt).unique().all())
 
     def pedidos_por_status(self) -> dict[str, int]:
@@ -63,5 +71,18 @@ class DespachoRepository:
         return out
 
     def feed(self, limit: int) -> list[PaleteEvento]:
-        stmt = select(PaleteEvento).order_by(PaleteEvento.id.desc()).limit(limit)
+        # N+1 REAL que existia aqui: PaleteEvento.palete é lazy="select"
+        # (padrão — o modelo não declara lazy para ele), e o feed lê
+        # e.palete.codigo, e.palete.pedido.numero,
+        # e.palete.faturamento.numero_nf e e.palete.pedido.cliente.nome de
+        # cada evento. Antes, N eventos no feed = N queries só para buscar
+        # o palete de cada um (mais as do pedido/cliente/NF). Agora o
+        # palete vem com selectinload (1 query extra fixa para o feed
+        # todo) e pedido/cliente/NF com joinedload dentro dela. Os
+        # relacionamentos do próprio evento (usuario, dispositivo) já são
+        # lazy="joined" no modelo e vêm na query principal.
+        stmt = (select(PaleteEvento)
+                .options(selectinload(PaleteEvento.palete).joinedload(Palete.pedido).joinedload(Pedido.cliente),
+                         selectinload(PaleteEvento.palete).joinedload(Palete.faturamento))
+                .order_by(PaleteEvento.id.desc()).limit(limit))
         return list(self.db.scalars(stmt).unique().all())

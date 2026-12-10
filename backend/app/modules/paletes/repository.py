@@ -1,5 +1,7 @@
 from sqlalchemy import func, select
+from sqlalchemy.orm import joinedload, selectinload
 
+from app.core.busca import ESCAPE, padrao_busca
 from app.core.repository import BaseRepository
 from app.modules.entregadores.models import Entregador
 from app.modules.faturamentos.models import Faturamento
@@ -12,15 +14,51 @@ class PaleteRepository(BaseRepository[Palete]):
     model = Palete
     search_fields = ("codigo",)
 
-    def get_by_codigo(self, codigo: str, for_update: bool = False) -> Palete | None:
+    # O que a serialização (router.to_out) lê de CADA palete: pedido.numero,
+    # faturamento.numero_nf, pedido.cliente.codigo/nome e
+    # entregador.codigo/nome — e, no detalhe, a lista de eventos (com
+    # usuario/entregador/dispositivo de cada evento). Sem eager loading
+    # explícito, cada acesso desses seria uma query por palete (o N+1
+    # clássico: N paletes, N queries por relacionamento). Hoje o modelo
+    # já marca pedido/faturamento/entregador como lazy="joined", mas nada
+    # na query garantia isso — era um detalhe implícito do modelo, que
+    # sumiria em silêncio se alguém trocasse o lazy. Por isso as queries
+    # de listagem/detalhe abaixo dizem, elas mesmas, o que precisam:
+    #   * joinedload para relacionamento "muitos para um" (pedido,
+    #     faturamento, entregador, cliente): vem no MESMO SELECT, com
+    #     LEFT OUTER JOIN — 1 query no total, sem linha duplicada.
+    #   * selectinload para a coleção `eventos`: joinedload numa coleção
+    #     duplicaria as linhas do palete e quebraria o limit/offset da
+    #     página; selectinload busca os eventos numa 2ª query só com os
+    #     ids já carregados — 1 query extra fixa, não 1 por palete.
+    #     (Os relacionamentos de cada evento — usuario, entregador,
+    #     dispositivo — já são lazy="joined" no modelo, então vêm na
+    #     mesma query dos eventos.)
+    # A listagem NÃO carrega eventos: ela não os serializa (com_eventos
+    # é False), e trazê-los seria buscar dado que ninguém vai ler.
+    def _opcoes_leitura(self):
+        return (
+            joinedload(Palete.pedido).joinedload(Pedido.cliente),
+            joinedload(Palete.faturamento),
+            joinedload(Palete.entregador),
+        )
+
+    def get_by_codigo(self, codigo: str, for_update: bool = False, com_eventos: bool = False) -> Palete | None:
         stmt = select(Palete).where(Palete.codigo == codigo.strip().upper())
+        stmt = stmt.options(*self._opcoes_leitura())
+        if com_eventos:
+            # Só o detalhe (GET /paletes/{codigo}) serializa os eventos;
+            # a bipagem (transicionar) não precisa deles — carregar aqui
+            # seria 1 query a mais em toda bipada, à toa.
+            stmt = stmt.options(selectinload(Palete.eventos))
         if for_update:
             # of=Palete: trava só a linha do palete (os joins com entregador são LEFT JOIN)
             stmt = stmt.with_for_update(of=Palete)
         return self.db.scalars(stmt).unique().first()
 
     def do_faturamento(self, faturamento_id: int) -> list[Palete]:
-        stmt = select(Palete).where(Palete.faturamento_id == faturamento_id).order_by(Palete.sequencia)
+        stmt = (select(Palete).where(Palete.faturamento_id == faturamento_id)
+                .options(*self._opcoes_leitura()).order_by(Palete.sequencia))
         return list(self.db.scalars(stmt).unique().all())
 
     def tem_ativo(self, faturamento_id: int) -> bool:
@@ -84,9 +122,16 @@ class PaleteRepository(BaseRepository[Palete]):
             stmt = stmt.join(Entregador, Palete.entregador_id == Entregador.id).where(
                 Entregador.codigo == entregador.strip().upper())
         if q:
-            stmt = stmt.where(Palete.codigo.ilike(f"%{q.strip()}%"))
+            # Busca por código com `padrao_busca` (ver app/core/busca.py):
+            # `%` e `_` digitados são texto literal, não curinga.
+            stmt = stmt.where(Palete.codigo.ilike(padrao_busca(q), escape=ESCAPE))
         total = self.db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-        items = self.db.scalars(stmt.order_by(Palete.updated_at.desc()).offset(skip).limit(limit)).unique().all()
+        # As opções de eager loading vão só na query da página (não na de
+        # contagem): o COUNT não precisa dos relacionamentos, e JOINs de
+        # eager loading dentro da subquery do COUNT só deixariam a
+        # contagem mais lenta.
+        items_stmt = stmt.options(*self._opcoes_leitura()).order_by(Palete.updated_at.desc()).offset(skip).limit(limit)
+        items = self.db.scalars(items_stmt).unique().all()
         return list(items), total
 
     def add_evento(self, ev: PaleteEvento) -> None:
