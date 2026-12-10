@@ -21,6 +21,7 @@ from app.modules.faturamentos.router import router as faturamentos_router
 from app.modules.materiais.router import router as materiais_router
 from app.modules.paletes.router import router as paletes_router
 from app.modules.pedidos.router import router as pedidos_router
+from app.modules.relatorios.router import router as relatorios_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 logger = logging.getLogger("controle_entrega")
@@ -69,5 +70,5 @@ def health():
 
 
 for r in (auth_router, acesso_router, clientes_router, entregadores_router, materiais_router, pedidos_router,
-          faturamentos_router, paletes_router, despacho_router, dispositivos_router):
+          faturamentos_router, relatorios_router, paletes_router, despacho_router, dispositivos_router):
     app.include_router(r)

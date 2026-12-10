@@ -33,6 +33,20 @@ AGUARDANDO → SEPARADO → CARREGADO(entregador) → EM_TRANSITO → ENTREGUE
 
 5. **Mapa de despacho** (WebSocket): o card muda de coluna sozinho. Toda bipada fica em `palete_eventos` (auditoria).
 
+### Relatório de faturamento
+
+`GET /relatorios/faturamento` — uma linha por NF no período, com faturado, paletizado, entregue, recusado, valor e status. NF cancelada aparece com status `CANCELADA` e valor zerado (o estorno não é faturamento), sem sumir do relatório. Permissão: a mesma de leitura de faturamentos (`pedidos:ver`).
+
+```bash
+# JSON (padrão): dezembro, só do cliente CLI0001, uma linha por cliente
+curl "http://localhost:8000/relatorios/faturamento?de=2026-12-01&ate=2026-12-31&cliente_codigo=CLI0001&agrupar=cliente" -H "Authorization: Bearer $TOKEN"
+
+# CSV (mesmos campos, para abrir na planilha; totais no rodapé, como comentário # TOTAIS:)
+curl "http://localhost:8000/relatorios/faturamento?de=2026-12-01&ate=2026-12-31&formato=csv" -H "Authorization: Bearer $TOKEN"
+```
+
+Filtros: `de`/`ate` (data de emissão da NF, inclusivos), `cliente_codigo`, `status=ATIVA|CANCELADA`. `agrupar=nf` (padrão, uma linha por NF), `cliente` ou `dia`. O final da resposta traz os totais: quantidade de NFs, valor total, entregues, recusados e canceladas. Código em `backend/app/modules/relatorios/` (router → service → repository, no padrão do repo) e testes em `backend/tests/test_relatorio_faturamento.py`.
+
 ## Arquitetura (MVP = Model · View · Presenter)
 
 ```
