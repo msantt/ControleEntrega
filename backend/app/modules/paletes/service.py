@@ -30,7 +30,10 @@ class PaleteService:
 
     # ---------- leitura ----------
     def get(self, codigo: str) -> Palete:
-        p = self.repo.get_by_codigo(codigo)
+        # com_eventos=True: o detalhe serializa os eventos, então eles já
+        # vêm junto (selectinload, ver repository) em vez de 1 query por
+        # palete na hora de serializar.
+        p = self.repo.get_by_codigo(codigo, com_eventos=True)
         if not p:
             raise NotFound(f"Palete '{codigo.strip().upper()}' não encontrado")
         return p

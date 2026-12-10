@@ -1,5 +1,7 @@
 from sqlalchemy import func, select
+from sqlalchemy.orm import joinedload
 
+from app.core.busca import ESCAPE, padrao_busca
 from app.core.repository import BaseRepository
 from app.modules.faturamentos.models import Faturamento, FaturamentoStatus
 from app.modules.pedidos.models import Pedido
@@ -9,8 +11,15 @@ class FaturamentoRepository(BaseRepository[Faturamento]):
     model = Faturamento
     search_fields = ("numero_nf",)
 
+    # A serialização (router.to_out) lê, de CADA NF, f.pedido.numero e
+    # f.pedido.cliente.nome. Mesmo padrão do lote 3 nos paletes/pedidos:
+    # joinedload explícito na query (em vez de depender só do lazy
+    # declarado no modelo), para a listagem e o detalhe virem num número
+    # fixo de queries, não 1 por NF.
     def get_by_nf(self, nf: str) -> Faturamento | None:
-        return self.db.scalar(select(Faturamento).where(Faturamento.numero_nf == nf.strip().upper()))
+        stmt = (select(Faturamento).where(Faturamento.numero_nf == nf.strip().upper())
+                .options(joinedload(Faturamento.pedido).joinedload(Pedido.cliente)))
+        return self.db.scalar(stmt)
 
     def soma_faturada(self, pedido_id: int) -> int:
         # Só NF ATIVA conta no saldo: NF cancelada foi estornada, então a
@@ -41,7 +50,15 @@ class FaturamentoRepository(BaseRepository[Faturamento]):
         if pedido_numero:
             stmt = stmt.where(Pedido.numero == pedido_numero.strip().upper())
         if q:
-            stmt = stmt.where(Faturamento.numero_nf.ilike(f"%{q.strip()}%") | Pedido.numero.ilike(f"%{q.strip()}%"))
+            # Busca por nº da NF ou nº do pedido, com `padrao_busca`
+            # (ver app/core/busca.py): `%` e `_` digitados são texto
+            # literal, não curinga.
+            like = padrao_busca(q)
+            stmt = stmt.where(Faturamento.numero_nf.ilike(like, escape=ESCAPE)
+                              | Pedido.numero.ilike(like, escape=ESCAPE))
         total = self.db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-        items = self.db.scalars(stmt.order_by(Faturamento.id.desc()).offset(skip).limit(limit)).unique().all()
+        # Eager loading só na query da página (não na de contagem).
+        items_stmt = (stmt.options(joinedload(Faturamento.pedido).joinedload(Pedido.cliente))
+                      .order_by(Faturamento.id.desc()).offset(skip).limit(limit))
+        items = self.db.scalars(items_stmt).unique().all()
         return list(items), total

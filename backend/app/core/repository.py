@@ -4,6 +4,8 @@ from typing import Generic, TypeVar
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.busca import ESCAPE, padrao_busca
+
 T = TypeVar("T")
 
 
@@ -27,8 +29,13 @@ class BaseRepository(Generic[T]):
             if val is not None:
                 stmt = stmt.where(getattr(self.model, col) == val)
         if q:
-            like = f"%{q.strip()}%"
-            stmt = stmt.where(or_(*[getattr(self.model, f).ilike(like) for f in self.search_fields]))
+            # Busca livre com `padrao_busca` (ver app/core/busca.py): `%` e `_`
+            # digitados pelo usuário são texto literal, não curinga — sem o
+            # escape, buscar por `%` devolveria a tabela inteira. Vale para
+            # todos os cadastros que usam este `list`: clientes, materiais,
+            # entregadores e usuários (cada um com seus `search_fields`).
+            like = padrao_busca(q)
+            stmt = stmt.where(or_(*[getattr(self.model, f).ilike(like, escape=ESCAPE) for f in self.search_fields]))
         total = self.db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
         items = self.db.scalars(stmt.order_by(self.model.id.desc()).offset(skip).limit(limit)).all()
         return list(items), total
