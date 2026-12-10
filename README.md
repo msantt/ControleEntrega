@@ -55,7 +55,7 @@ frontend/src/
 **Banco**
 ```bash
 docker compose up -d        # ou use um Postgres local e ajuste o DATABASE_URL
-# usuário/senha diferentes: DB_USER=root DB_PASSWORD=password docker compose up -d
+# usuário/senha diferentes: DB_USER=root DB_PASSWORD=password
 ```
 **Backend**
 ```bash
@@ -119,14 +119,14 @@ Ações perigosas exigem **nível mínimo** além da permissão (ex.: excluir pe
 - Permissões são lidas do banco a cada requisição: tirar uma permissão ou desativar o usuário vale **na hora**.
 - Quem não é admin não concede o que não pode exercer, não mexe em admins, não edita a si mesmo e não atribui cargo de nível maior que o seu.
 - Nunca fica sem admin ativo. Tudo que muda acesso vai para a aba **Auditoria**.
-- Bloqueio após 5 erros de senha/15 min por email (em memória) e mensagem única "Email ou senha inválidos".
+- Bloqueio após 5 erros de senha/15 min por email e 20 falhas/15 min por IP (login), e após 3 pedidos de reset/15 min por email e 10 pedidos/15 min por IP (reset) — tudo em memória (1 processo), com mensagem genérica que não revela qual limite estourou nem se o email existe. Login certo reseta o contador do email. Tentativa bloqueada é registrada em log com o email mascarado e o IP, sem senha.
 - Cargos-padrão criados pelo seed: Auxiliar/Analista/Coordenador de Expedição, Analista/Coordenador de PCP, Faturista, Coordenador de Faturamento, Entregador, Gerente de Logística. Edite à vontade na aba Cargos.
 
 **Migração 0002 (quem já tinha a v3):** `username` vira `username@controle.local`; admins continuam admins; **operador/entregador ficam sem cargo** (sem permissões) até você atribuir um.
 
 ## Limites conhecidos (honestidade)
 - Bloqueio de login e hub de tempo real são em memória (1 processo). Trocar a senha **não** derruba tokens já emitidos (expiram em `ACCESS_TOKEN_EXPIRE_MINUTES`); desativar o usuário derruba na hora.
-- O bloqueio é por email: alguém pode travar a conta de outro por 15 min errando a senha de propósito. É o preço de não depender de IP.
+- O bloqueio por email continua existindo: alguém pode travar UMA conta por 15 min errando a senha 5 vezes de propósito. O limite por IP (20 falhas/15 min) não impede isso, mas impede varrer muitas contas e muitos resets do mesmo lugar — e em produção os limiters devem ir para Redis, com a mesma interface.
 - Tempo real usa um hub **em memória**: funciona com 1 processo. Para vários workers, trocar por Postgres `LISTEN/NOTIFY` ou Redis (a interface `publish/subscribe` já isola isso).
 - O app Android **não está incluído**: só o contrato da API (`docs/app-android.md`).
 - Não existe mapa geográfico ainda (o "mapa" é o quadro por etapas). Próximo passo natural: lat/lng no cliente + Leaflet.
