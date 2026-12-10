@@ -1,0 +1,81 @@
+"""Schemas do relatório de faturamento (lote 2).
+
+Uma linha é sempre uma NF — ou um agregado de NFs, quando o relatório é
+agrupado por cliente ou por dia. Por isso quase todos os campos são
+opcionais: numa linha agregada não existe "a NF" nem "o pedido", só as
+somas; os campos que não fazem sentido no agregado ficam None, e `grupo`
+diz o que a linha representa (o código do cliente, a data, ou o nº da NF).
+"""
+
+from datetime import date
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict
+
+from app.modules.faturamentos.models import FaturamentoStatus
+
+
+class RelatorioFaturamentoLinha(BaseModel):
+    """Uma linha do relatório.
+
+    Quantidades são sempre em UNIDADES (não nº de paletes): `faturado` é o
+    que a NF cobriu, `paletizado` o que já virou palete, `entregue` e
+    `recusado` o que chegou / foi recusado no cliente. Usar unidades (e
+    não nº de paletes) deixa a linha comparável com o faturado: dá para
+    ver de relance quanto do que foi faturado já foi entregue.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    nf: str | None = None
+    pedido: str | None = None
+    cliente_codigo: str | None = None
+    cliente_nome: str | None = None
+    emitido_em: date | None = None
+    faturado: int = 0
+    paletizado: int = 0
+    entregue: int = 0
+    recusado: int = 0
+    # `valor` é o valor que CONTA no relatório: NF cancelada foi estornada,
+    # então vale 0 aqui. `valor_original` guarda o valor que a NF tinha
+    # quando foi emitida, para a linha não perder a informação (auditoria).
+    valor: Decimal = Decimal("0")
+    valor_original: Decimal | None = None
+    status: FaturamentoStatus | None = None
+    # Chave do agrupamento: nº da NF (agrupar=nf), código do cliente
+    # (agrupar=cliente) ou data ISO (agrupar=dia).
+    grupo: str | None = None
+    quantidade_nfs: int = 1
+
+
+class RelatorioFaturamentoTotais(BaseModel):
+    """Totais do relatório, calculados sobre as NFs filtradas (ANTES de
+    agrupar), para o agrupamento nunca mudar o total.
+
+    `valor_total` soma só NF que vale: NF cancelada entra com valor 0,
+    então não infla o faturamento do período com dinheiro estornado.
+    `entregues` e `recusados` são unidades, iguais à soma das colunas das
+    linhas.
+    """
+
+    quantidade_nfs: int
+    valor_total: Decimal
+    entregues: int
+    recusados: int
+    canceladas: int
+    faturado_total: int
+    paletizado_total: int
+
+
+class RelatorioFaturamentoResponse(BaseModel):
+    """Resposta JSON do relatório: os filtros usados (para o chamador
+    conferir o que pediu), as linhas e os totais."""
+
+    de: date | None = None
+    ate: date | None = None
+    cliente_codigo: str | None = None
+    status: FaturamentoStatus | None = None
+    agrupar: str = "nf"
+    formato: str = "json"
+    linhas: list[RelatorioFaturamentoLinha]
+    totais: RelatorioFaturamentoTotais
