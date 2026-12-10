@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -6,8 +7,8 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import utcnow
 from app.core.email import EmailError, send_email
-from app.core.exceptions import DomainError, Unauthorized
-from app.core.ratelimit import login_limiter, reset_limiter
+from app.core.exceptions import DomainError, TooManyRequests, Unauthorized
+from app.core.ratelimit import login_ip_limiter, login_limiter, reset_ip_limiter, reset_limiter
 from app.core.security import create_access_token, hash_password, verify_password
 from app.modules.acesso import guard
 from app.modules.acesso.repository import AcessoRepository
@@ -16,7 +17,19 @@ from app.modules.auth.models import User
 from app.modules.auth.repository import UserRepository
 from app.modules.auth.schemas import CargoResumo, TokenInfo, UserMe
 
+# Log de segurança: só avisos de bloqueio, nunca senha nem token.
+logger = logging.getLogger("controle_entrega.auth")
+
 _DUMMY = hash_password("senha-falsa-para-igualar-o-tempo")  # evita revelar se o email existe pelo tempo de resposta
+
+
+def _mascarar_email(email: str) -> str:
+    # Mascara o email no log: mostra só o começo + o domínio, para investigar
+    # um bloqueio sem expor o endereço inteiro em log (ex.: "ma***@t.com").
+    # Email curto demais vira "***@domínio" em vez de quebrar o fatiamento.
+    local, _, dominio = email.partition("@")
+    inicio = local[:2] if len(local) >= 2 else "***"
+    return f"{inicio}***@{dominio}" if dominio else f"{inicio}***"
 
 
 @dataclass
@@ -33,9 +46,18 @@ class AuthService:
         self.acesso = AcessoRepository(db)
 
     # ---------- login ----------
-    def login(self, email: str, password: str) -> str:
+    def login(self, email: str, password: str, client_ip: str | None = None) -> str:
         chave = email.strip().lower()
-        login_limiter.check(chave)
+        # Checa os DOIS limites ANTES de verificar a senha, e com a mesma resposta
+        # para os dois casos: se checássemos a senha primeiro, o tempo de resposta
+        # (ou um erro diferente) revelaria se o email existe ou se está bloqueado.
+        # E checar antes também evita gastar bcrypt — que é lento de propósito —
+        # com um pedido que já vai ser recusado.
+        if login_limiter.blocked(chave) or (client_ip and login_ip_limiter.blocked(client_ip)):
+            # Loga o bloqueio para investigação, com o email mascarado e o IP.
+            # Nunca loga a senha, nem diz na resposta qual limite estourou.
+            logger.warning("login bloqueado por limite de tentativas ip=%s email=%s", client_ip, _mascarar_email(chave))
+            raise TooManyRequests("Muitas tentativas. Aguarde alguns minutos e tente de novo")
         user = self.users.get_by_email(chave)
         ok = False
         if user and user.ativo and user.password_hash and not user.pendente:
@@ -43,8 +65,15 @@ class AuthService:
         else:
             verify_password(password, _DUMMY)
         if not ok:
+            # Falha conta nos DOIS limiters: no do email (protege a conta) e no
+            # do IP (protege contra varredura de muitas contas do mesmo lugar).
             login_limiter.fail(chave)
+            if client_ip:
+                login_ip_limiter.fail(client_ip)
             raise Unauthorized("Email ou senha inválidos")  # mesma mensagem para qualquer causa
+        # Sucesso reseta SÓ o contador do email: a pessoa provou que sabe a senha,
+        # então não faz sentido manter a conta travada. O contador do IP não é
+        # resetado — ele mede o comportamento daquele IP, não de uma conta só.
         login_limiter.reset(chave)
         return create_access_token(str(user.id))
 
@@ -77,12 +106,23 @@ class AuthService:
                             "Clique no link abaixo para criar sua senha e confirmar seu email:\n\n{link}\n\n"
                             f"O link vale por {s.INVITE_EXPIRE_HOURS} horas e só funciona uma vez.")
 
-    def esqueci_senha(self, email: str) -> None:
+    def esqueci_senha(self, email: str, client_ip: str | None = None) -> None:
         """Sempre responde igual (não revela se o email existe). Limita pedidos por email para não virar spam."""
         chave = email.strip().lower()
-        if reset_limiter.blocked(chave):
+        # Mesma ideia do login: checa email E IP antes de fazer qualquer coisa,
+        # e se estiver bloqueado volta em silêncio — responder 429 aqui revelaria
+        # que aquele email/IP já pediu reset antes, ou seja, que ele existe/é usado.
+        # Por isso o bloqueio de reset nunca aparece na resposta: a API sempre
+        # devolve a mesma mensagem, e o log (mascarado) é o único registro.
+        if reset_limiter.blocked(chave) or (client_ip and reset_ip_limiter.blocked(client_ip)):
+            logger.warning("reset de senha bloqueado por limite de tentativas ip=%s email=%s", client_ip, _mascarar_email(chave))
             return
+        # Conta o pedido nos DOIS limiters mesmo antes de saber se o email existe:
+        # se só contássemos quando o email existe, um atacante poderia testar
+        # quais emails estão cadastrados vendo quais pedidos contam para o limite.
         reset_limiter.fail(chave)
+        if client_ip:
+            reset_ip_limiter.fail(client_ip)
         user = self.users.get_by_email(chave)
         if not user or not user.ativo or user.pendente:
             return

@@ -25,7 +25,10 @@ from sqlalchemy import text
 import app.models  # noqa: E402,F401
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 from app.core.email import outbox  # noqa: E402
-from app.core.ratelimit import login_limiter, reset_limiter  # noqa: E402
+# Limpa também os limiters por IP: o TestClient usa sempre o mesmo IP
+# ("testclient") em todos os testes, então sem limpar aqui as falhas de um
+# teste travariam o IP do teste seguinte — mesmo sendo testes diferentes.
+from app.core.ratelimit import login_ip_limiter, login_limiter, reset_ip_limiter, reset_limiter  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.core.database import utcnow  # noqa: E402
 from app.main import app  # noqa: E402
@@ -49,7 +52,7 @@ def _schema():
 
 @pytest.fixture(autouse=True)
 def _clean():
-    outbox.clear(); login_limiter.clear(); reset_limiter.clear()
+    outbox.clear(); login_limiter.clear(); reset_limiter.clear(); login_ip_limiter.clear(); reset_ip_limiter.clear()
     yield
     with engine.begin() as c:
         c.execute(text("TRUNCATE palete_eventos, paletes, faturamentos, pedido_itens, pedidos, clientes, "
