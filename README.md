@@ -18,7 +18,7 @@ Expedição com rastreio por **palete**: `Pedido → Faturamento (NF) → Palete
 ## Fluxo
 
 1. **Pedido** `45123` (cliente + itens).
-2. **Faturamento (NF)** `9981` com a quantidade faturada (pode ser parcial; o sistema barra passar do saldo).
+2. **Faturamento (NF)** `9981` com a quantidade faturada (pode ser parcial; o sistema barra passar do saldo). NF cancelada (com motivo) devolve o saldo ao pedido, e a quantidade pode ser faturada de novo.
 3. **Gerar paletes**: informa "1200 un. por palete" → `45123-9981-001 … 005` (4×1200 + 1×200).
    O código `{pedido}-{NF}-{seq}` é o que vai no QR/código de barras. O resumo da NF mostra
    faturado, paletizado, entregue e o **palete atual (ex.: 3/5 • 1.200 un.)**.
@@ -28,6 +28,9 @@ Expedição com rastreio por **palete**: `Pedido → Faturamento (NF) → Palete
 AGUARDANDO → SEPARADO → CARREGADO(entregador) → EM_TRANSITO → ENTREGUE
                                                      └→ RECUSADO(motivo) → DEVOLVIDO → AGUARDANDO
 ```
+
+**Cancelamentos (o que não some no histórico):** cancelar palete e devolver palete exigem motivo (mín. 3 caracteres), igual à recusa — ao devolver sem repetir o motivo, vale o motivo da recusa. Pedido só cancela se não tiver NF ativa nem palete ativo; NF só cancela se não tiver palete ativo, e o cancelamento marca a NF como CANCELADA (com motivo) em vez de apagá-la. Pedido cancelado não pode ser faturado nem gerar paletes, e NF cancelada não gera paletes.
+
 5. **Mapa de despacho** (WebSocket): o card muda de coluna sozinho. Toda bipada fica em `palete_eventos` (auditoria).
 
 ## Arquitetura (MVP = Model · View · Presenter)
@@ -55,7 +58,7 @@ frontend/src/
 **Banco**
 ```bash
 docker compose up -d        # ou use um Postgres local e ajuste o DATABASE_URL
-# usuário/senha diferentes: DB_USER=root DB_PASSWORD=password docker compose up -d
+# usuário/senha diferentes: DB_USER=root DB_PASSWORD=password
 ```
 **Backend**
 ```bash

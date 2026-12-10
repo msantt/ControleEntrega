@@ -23,6 +23,21 @@ class PaleteRepository(BaseRepository[Palete]):
         stmt = select(Palete).where(Palete.faturamento_id == faturamento_id).order_by(Palete.sequencia)
         return list(self.db.scalars(stmt).unique().all())
 
+    def tem_ativo(self, faturamento_id: int) -> bool:
+        """True se a NF tem ao menos um palete que não foi cancelado.
+
+        Palete "ativo" aqui é qualquer um que não está CANCELADO — separado,
+        carregado, em trânsito, entregue ou recusado/devolvido ainda são
+        trabalho em andamento ou já entregue, e impedem cancelar/excluir a NF.
+        Só palete cancelado não impede: ele já foi baixado.
+        """
+        return self.db.scalar(
+            select(Palete.id).where(
+                Palete.faturamento_id == faturamento_id,
+                Palete.status != PaleteStatus.CANCELADO,
+            ).limit(1)
+        ) is not None
+
     def max_sequencia(self, faturamento_id: int) -> int:
         return self.db.scalar(
             select(func.coalesce(func.max(Palete.sequencia), 0)).where(Palete.faturamento_id == faturamento_id)
