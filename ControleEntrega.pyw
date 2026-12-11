@@ -108,6 +108,10 @@ def main():
         aviso("ControleEntrega", "Arquivo backend\\.env nao encontrado.\nRode o instalador: instalador\\Instalar-Servidor.bat")
         return
     host, port = env.get("HOST", "127.0.0.1"), env.get("PORT", "8000")
+    # WORKERS = processos do servidor (1 por nucleo de CPU, ate uns 4).
+    # Com mais de 1, o tempo real e o bloqueio de login passam pelo Postgres.
+    workers = env.get("WORKERS", "1")
+    workers = workers if workers.isdigit() and int(workers) >= 1 else "1"
     local = f"http://127.0.0.1:{port}/"
     abrir = f"http://localhost:{port}/"
 
@@ -122,7 +126,7 @@ def main():
         return
 
     pythonw = find_pythonw()
-    log(f"Iniciando ControleEntrega | python={pythonw} host={host} port={port}")
+    log(f"Iniciando ControleEntrega | python={pythonw} host={host} port={port} workers={workers}")
 
     # Migrations: o banco sempre na versao do codigo (atualizacao sem passo manual).
     with open(LOGS / "backend.log", "a", encoding="utf-8") as blog:
@@ -135,7 +139,8 @@ def main():
 
     backend_log = open(LOGS / "backend.log", "a", encoding="utf-8")  # noqa: SIM115 - fica aberto enquanto o servidor roda
     backend = subprocess.Popen(
-        [pythonw, "-m", "uvicorn", "app.main:app", "--host", host, "--port", port, "--proxy-headers"],
+        [pythonw, "-m", "uvicorn", "app.main:app", "--host", host, "--port", port, "--proxy-headers",
+         *(["--workers", workers] if workers != "1" else [])],
         cwd=str(BACKEND), stdout=backend_log, stderr=subprocess.STDOUT, creationflags=CREATE_NO_WINDOW,
     )
     log(f"Backend PID {backend.pid}")

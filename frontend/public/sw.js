@@ -10,7 +10,7 @@
  *    do cache (que por sua vez mostra o aviso de conexão).
  * Trocar CACHE (a cada versão) apaga os caches antigos no "activate".
  */
-const CACHE = 'controle-entrega-v6.1.1'
+const CACHE = 'controle-entrega-v6.2.0'
 const CASCA = ['/index.html', '/manifest.webmanifest', '/logo.png', '/icons/icon-192.png']
 
 self.addEventListener('install', (e) => {

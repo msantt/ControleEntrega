@@ -27,3 +27,18 @@ def test_modo_rede_e_idempotente(tmp_path):
     assert lido["SECRET_KEY"] == chave and lido["HOST"] == "0.0.0.0"
     assert lido["FRONTEND_URL"].startswith("http://") and lido["FRONTEND_URL"] in lido["CORS_ORIGINS"]
     assert env.read_text().count("SECRET_KEY=") == 1
+
+
+def test_workers_sugerido_no_modo_rede_e_preservado(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    configurar(env, rede=False, interativo=False)
+    assert ler_env(env)["WORKERS"] == "1"  # só este PC: 1 processo
+
+    env2 = tmp_path / "rede.env"
+    monkeypatch.setattr("os.cpu_count", lambda: 16)
+    configurar(env2, rede=True, interativo=False)
+    assert ler_env(env2)["WORKERS"] == "4"  # 1 por par de núcleos, no máximo 4
+
+    env2.write_text(env2.read_text().replace("WORKERS=4", "WORKERS=2"))
+    configurar(env2, rede=True, interativo=False)  # reinstalar não desfaz a escolha da pessoa
+    assert ler_env(env2)["WORKERS"] == "2"

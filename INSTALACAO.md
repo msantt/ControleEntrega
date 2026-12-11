@@ -38,6 +38,8 @@ Opções pela linha de comando: `Instalar-Servidor.bat -Rede -Demo -IniciarComWi
 
 > Depois da 6.1 todo mundo precisa **entrar de novo uma vez** (os tokens antigos não tinham sessão).
 
+**Vários processos (6.2):** no modo rede o instalador grava `WORKERS` no `backend\.env` (1 processo para cada 2 núcleos, até 4); só este PC usa 1. Para mudar, edite `WORKERS=` e reabra o sistema. Mais processos = mais bipagens e telas ao mesmo tempo (no teste: o dobro de requisições por segundo com 4). O atalho **Parar ControleEntrega** encerra todos os processos juntos.
+
 ## 2. Clientes (outros PCs)
 
 1. Copie a pasta `instalador` (e o `logo.ico`, se quiser o ícone) para o PC, ou abra a pasta do servidor pela rede.

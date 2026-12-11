@@ -2,6 +2,23 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versões em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [6.2.0] - 2026-12-11
+
+Servidor pronto para **vários processos** (`WORKERS`). Medido na mesma máquina de 4 núcleos: carga mista de 72 → 146 req/s; bipagem no pico (40 telas + 5 bipagens/s) de p95 1,6 s → 0,48 s; 0 eventos perdidos.
+
+### Adicionado
+- `WORKERS` no `.env`: o launcher sobe o uvicorn com `--workers`; o instalador no modo rede sugere 1 por par de núcleos (até 4).
+- Tempo real via **`LISTEN/NOTIFY` do Postgres**: cada processo escuta o canal `controle_eventos` numa thread própria; um evento publicado em qualquer processo chega às telas de todos. Se a escuta cair, reconecta sozinha e manda `resync` para as telas recarregarem.
+- Bloqueio de login/reset **no banco** (tabela `tentativas_limite`, migration 0007): o limite vale para todos os processos e sobrevive a reinício. Só o hash sha256 do email/IP é gravado.
+- `DB_MAX_CONEXOES` (padrão 80): orçamento total de conexões dividido entre os processos, para não estourar o `max_connections` do Postgres.
+- Estresse `ao-vivo` confere se alguma tela perdeu evento.
+- `tests/test_multiprocesso.py`: limiter compartilhado entre instâncias e NOTIFY de outra conexão chegando ao WebSocket.
+
+### Alterado
+- `DB_POOL_SIZE`/`DB_MAX_OVERFLOW` agora são opcionais (calculados a partir de `DB_MAX_CONEXOES / WORKERS`).
+- Threads do servidor = tamanho do pool do processo (nunca mais threads esperando conexão que não existe).
+- `Parar-ControleEntrega.ps1` derruba a árvore inteira de processos (pai + workers), não só quem ouve na porta.
+
 ## [6.1.1] - 2026-12-11
 
 Achados do teste de estresse (`backend/estresse/`), todos reproduzidos contra o servidor real antes de corrigir.

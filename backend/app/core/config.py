@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/ (pasta onde ficam o .env, o alembic.ini e a pasta app/)
@@ -30,12 +30,23 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 480
 
-    # Pool de conexões com o Postgres (ver app/core/database.py).
-    # O FastAPI atende até 40 requisições "def" ao mesmo tempo (threads);
-    # cada uma segura 1 conexão. Pool menor que isso = fila escondida.
-    DB_POOL_SIZE: int = 10       # conexões sempre abertas
-    DB_MAX_OVERFLOW: int = 30    # extras abertas no pico (10 + 30 = 40)
-    DB_POOL_TIMEOUT: int = 10    # segundos esperando conexão antes de responder 503
+    # Processos do servidor (uvicorn --workers). Cada processo usa 1 núcleo
+    # de CPU; o launcher lê este valor. Com mais de 1, o tempo real e o
+    # bloqueio de login passam pelo Postgres (já é assim; ver core/events.py).
+    WORKERS: int = Field(default=1, ge=1, le=16)
+
+    # Conexões com o Postgres (ver core/database.py). O Postgres aceita 100
+    # por padrão; DB_MAX_CONEXOES é a fatia do sistema, DIVIDIDA entre os
+    # processos (deixa folga para backup, pgAdmin e migrations).
+    DB_MAX_CONEXOES: int = 80
+    DB_POOL_SIZE: int | None = None      # vazio = calculado (conexões sempre abertas por processo)
+    DB_MAX_OVERFLOW: int | None = None   # vazio = calculado (extras no pico, por processo)
+    DB_POOL_TIMEOUT: int = 10            # segundos esperando conexão antes de responder 503
+
+    @property
+    def conexoes_por_processo(self) -> int:
+        """Máx. de conexões de UM processo: a fatia dele, até 40 (as threads do FastAPI)."""
+        return max(5, min(40, self.DB_MAX_CONEXOES // self.WORKERS))
     CORS_ORIGINS: str = "http://localhost:5173"
 
     # primeiro admin (só usado pelo script de seed)

@@ -13,7 +13,7 @@ O que mudou em cada versão: [`CHANGELOG.md`](CHANGELOG.md).
 - **Preferências que seguem a pessoa** (tema claro/escuro, densidade, página inicial, itens por página, período do dashboard, bipe de alerta): salvas no servidor, valem em qualquer PC.
 - **Minha atividade**: bipagens por dia/status e últimas ações da própria pessoa.
 - **Relatórios** (menu *Relatórios*): Faturamento, Entregas por entregador, Paletes parados e Produtividade da equipe — todos com exportação **CSV** (abre no Excel com acento certo).
-- **Instalável**: o backend serve a tela (1 processo, 1 porta), o launcher aplica migrations sozinho, instaladores para o servidor e para os PCs clientes, e PWA (*Instalar app* no Edge/Chrome).
+- **Instalável**: o backend serve a tela (1 porta; 1 ou vários processos — `WORKERS`), o launcher aplica migrations sozinho, instaladores para o servidor e para os PCs clientes, e PWA (*Instalar app* no Edge/Chrome).
 - **Robustez**: cabeçalhos de segurança + `X-Request-ID` (aparece nas mensagens de erro para achar no log), `/health` checa o banco, `SECRET_KEY` fraca é recusada, CI no GitHub (testes + lint + build).
 
 ## O que mudou da v2
@@ -172,7 +172,7 @@ Ações perigosas exigem **nível mínimo** além da permissão (ex.: excluir pe
 - Permissões são lidas do banco a cada requisição: tirar uma permissão ou desativar o usuário vale **na hora**.
 - Quem não é admin não concede o que não pode exercer, não mexe em admins, não edita a si mesmo e não atribui cargo de nível maior que o seu.
 - Nunca fica sem admin ativo. Tudo que muda acesso vai para a aba **Auditoria**.
-- Bloqueio após 5 erros de senha/15 min por email e 20 falhas/15 min por IP (login), e após 3 pedidos de reset/15 min por email e 10 pedidos/15 min por IP (reset) — tudo em memória (1 processo), com mensagem genérica que não revela qual limite estourou nem se o email existe. Login certo reseta o contador do email. Tentativa bloqueada é registrada em log com o email mascarado e o IP, sem senha.
+- Bloqueio após 5 erros de senha/15 min por email e 20 falhas/15 min por IP (login), e após 3 pedidos de reset/15 min por email e 10 pedidos/15 min por IP (reset) — contados no banco (tabela `tentativas_limite`, só o hash do email/IP), então valem para todos os processos do servidor, com mensagem genérica que não revela qual limite estourou nem se o email existe. Login certo reseta o contador do email. Tentativa bloqueada é registrada em log com o email mascarado e o IP, sem senha.
 - Cargos-padrão criados pelo seed: Auxiliar/Analista/Coordenador de Expedição, Analista/Coordenador de PCP, Faturista, Coordenador de Faturamento, Entregador, Gerente de Logística. Edite à vontade na aba Cargos.
 
 **Migração 0002 (quem já tinha a v3):** `username` vira `username@controle.local`; admins continuam admins; **operador/entregador ficam sem cargo** (sem permissões) até você atribuir um.
@@ -187,21 +187,21 @@ python -m estresse.estresse --email admin@... --senha ... --cenarios corrida,car
 python -m estresse.estresse --email admin@... --senha ... --cenarios ao-vivo --telas 40 --bipadas 5
 ```
 
-| Cenário | O que faz | Resultado na 6.1.1 |
+| Cenário | O que faz | Resultado (máquina de 4 núcleos) |
 |---|---|---|
-| `corrida` | 6 disputas no mesmo instante (mesmo palete, saldo da NF, cancelar × faturar, cancelar NF × gerar...) | 6/6 ✔ (3 estavam quebradas na 6.1.0) |
-| `carga` | 40 usuários navegando e bipando por 30 s | 0 erros, ~76 req/s |
-| `ao-vivo` | 20 telas de Despacho com WebSocket + 2 bipagens/s | bipagem p50 34 ms, p95 0,32 s, 0 erros |
+| `corrida` | 6 disputas no mesmo instante (mesmo palete, saldo da NF, cancelar × faturar, cancelar NF × gerar...) | 6/6 ✔ com 1 e com 4 processos (3 estavam quebradas na 6.1.0) |
+| `carga` | 40 usuários navegando e bipando por 30 s | 0 erros; 72 req/s (1 processo) → **146 req/s (4)** |
+| `ao-vivo` | 40 telas de Despacho com WebSocket + 5 bipagens/s; confere se alguma tela perdeu evento | bipagem p95 1,6 s (1 processo) → **0,48 s (4)**; **0 eventos perdidos** de 5.680 |
 | `volume` | 20 mil paletes e mede as telas | tela mais lenta: 56 ms |
 
-Ponto de ruptura medido: 40 telas + 5 bipagens/s (18 mil/hora) seguem sem erro, com bipagem p95 ~1 s. O teto é ~66 req/s por ser **1 processo** Python (necessário enquanto o tempo real e o bloqueio de login forem em memória). Para passar disso: vários workers + `LISTEN/NOTIFY` do Postgres no hub de eventos.
+Com 1 processo, 40 telas + 5 bipagens/s (18 mil/hora) já passam do limite de 1 s na bipagem. Com `WORKERS=4` (6.2) o mesmo pico fica em 0,48 s. Para testar com vários processos: `uvicorn app.main:app --port 8100 --workers 4` apontando para o banco de teste.
 
 As corridas também estão no pytest (`tests/test_concorrencia.py`), então o CI pega se alguém mexer nas travas.
 
 ## Limites conhecidos (honestidade)
-- Bloqueio de login e hub de tempo real são em memória (1 processo). (Resolvido na 6.1: trocar a senha agora derruba as outras sessões na hora.)
-- O bloqueio por email continua existindo: alguém pode travar UMA conta por 15 min errando a senha 5 vezes de propósito. O limite por IP (20 falhas/15 min) não impede isso, mas impede varrer muitas contas e muitos resets do mesmo lugar — e em produção os limiters devem ir para Redis, com a mesma interface.
-- Tempo real usa um hub **em memória**: funciona com 1 processo. Para vários workers, trocar por Postgres `LISTEN/NOTIFY` ou Redis (a interface `publish/subscribe` já isola isso).
+- O bloqueio por email continua existindo: alguém pode travar UMA conta por 15 min errando a senha 5 vezes de propósito. O limite por IP (20 falhas/15 min) não impede isso, mas impede varrer muitas contas e muitos resets do mesmo lugar.
+- Vários processos (6.2): o tempo real passa pelo `LISTEN/NOTIFY` do Postgres. Se a conexão de escuta cair, as telas recebem um `resync` e recarregam tudo (nada fica velho), mas o evento exato daquele intervalo não é reenviado. Para vários **servidores** (máquinas), vale o mesmo, desde que usem o mesmo banco.
+- Cada processo abre até `DB_MAX_CONEXOES / WORKERS` conexões (padrão 80 no total). O Postgres aceita 100 por padrão: não suba `WORKERS` além do número de núcleos sem olhar isso.
 - Sem HTTPS embutido: na rede interna funciona em HTTP; para expor fora da empresa, ponha um proxy (Caddy/Nginx/IIS) com certificado na frente.
 - O app Android **não está incluído**: só o contrato da API (`docs/app-android.md`).
 - Não há migração de dados do Mongo (o zip não tinha dados). Se tiver, dá para escrever um script `mongo → postgres`.

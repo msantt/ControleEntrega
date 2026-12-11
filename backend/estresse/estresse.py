@@ -32,6 +32,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
+import json
 import os
 import random
 import statistics
@@ -408,7 +410,12 @@ async def telas_ao_vivo(api: Api, telas: int, bipadas_por_s: float, segundos: in
     Cada bipada vira um evento que chega em TODAS as telas, e cada tela
     recarrega as consultas dela. `janela_ms` = 0 imita o comportamento
     "recarrega a cada evento"; > 0 junta os eventos que chegarem nessa janela
-    numa recarga só (o que o front faz desde a 6.1.1)."""
+    numa recarga só (o que o front faz desde a 6.1.1).
+
+    Também confere se NENHUM evento se perdeu: cada tela guarda os códigos
+    que viu chegar e, no fim, compara com as bipadas que deram 200. Com
+    vários processos (WORKERS > 1) isso prova que o LISTEN/NOTIFY entrega o
+    evento de um processo para as telas conectadas nos outros."""
     import websockets  # vem com uvicorn[standard]
 
     medidas = Medidas()
@@ -419,6 +426,10 @@ async def telas_ao_vivo(api: Api, telas: int, bipadas_por_s: float, segundos: in
     ws_base = api.url.replace("http", "ws", 1)
     fim = time.perf_counter() + segundos
     eventos_recebidos = Counter()
+    vistos: list[set[str]] = [set() for _ in range(telas)]  # códigos SEPARADO que cada tela recebeu
+    confirmados: set[str] = set()  # bipadas que o servidor confirmou (200)
+    coletores_fim = asyncio.Event()
+    CARENCIA_S = 3.0  # tempo extra para os últimos eventos chegarem depois da última bipada
 
     async def recarregar(h):
         await asyncio.gather(*(api.req("GET", rota, params=params, headers=h, medidas=medidas,
@@ -431,12 +442,22 @@ async def telas_ao_vivo(api: Api, telas: int, bipadas_por_s: float, segundos: in
         try:
             async with websockets.connect(f"{ws_base}/despacho/ws?token={token}") as ws:
                 await recarregar(h)  # a tela abre carregando tudo
-                while time.perf_counter() < fim:
-                    try:
-                        await asyncio.wait_for(ws.recv(), timeout=max(0.1, fim - time.perf_counter()))
-                    except TimeoutError:
+                prazo = None  # vira "agora + carência" quando os coletores terminam
+                while True:
+                    if prazo is None and coletores_fim.is_set():
+                        prazo = time.perf_counter() + CARENCIA_S
+                    espera = 0.5 if prazo is None else prazo - time.perf_counter()
+                    if espera <= 0:
                         break
+                    try:
+                        msg = await asyncio.wait_for(ws.recv(), timeout=espera)
+                    except TimeoutError:
+                        continue
                     eventos_recebidos[i] += 1
+                    with contextlib.suppress(ValueError):
+                        ev = json.loads(msg)
+                        if ev.get("tipo") == "palete.status" and ev.get("para") == "SEPARADO":
+                            vistos[i].add(ev["codigo"])
                     if janela_ms <= 0:
                         await recarregar(h)  # comportamento antigo: 1 evento = 1 recarga completa
                     elif pendente is None or pendente.done():
@@ -453,11 +474,19 @@ async def telas_ao_vivo(api: Api, telas: int, bipadas_por_s: float, segundos: in
     async def coletores():
         """Bipa SEPARADO num ritmo fixo (não espera a resposta para manter o ritmo)."""
         intervalo, i, pendentes = 1 / bipadas_por_s, 0, []
+
+        async def bipa(codigo: str):
+            r = await api.bipar(codigo, "SEPARADO", medidas)
+            if r is not None and r.status_code == 200:
+                confirmados.add(codigo)
+
+        await asyncio.sleep(1)  # deixa as telas conectarem antes da primeira bipada
         while time.perf_counter() < fim and i < len(estoque):
-            pendentes.append(asyncio.create_task(api.bipar(estoque[i], "SEPARADO", medidas)))
+            pendentes.append(asyncio.create_task(bipa(estoque[i])))
             i += 1
             await asyncio.sleep(intervalo)
         await asyncio.gather(*pendentes)
+        coletores_fim.set()
 
     t0 = time.perf_counter()
     await asyncio.gather(*(tela(i) for i in range(telas)), coletores())
@@ -473,11 +502,14 @@ async def telas_ao_vivo(api: Api, telas: int, bipadas_por_s: float, segundos: in
                       f"  max {max(lat):>7.0f} ms  5xx {e5}")
     scan = [v for k, lat in medidas.lat.items() if "scan" in k for v in lat]
     rede = sum(medidas.erros_rede.values())
-    # Critério: a bipagem (o que o operador sente na mão) responde em < 1 s no p95.
-    ok = cinco == 0 and rede == 0 and percentil(scan, .95) < 1000
+    # Evento perdido = bipada confirmada (200) que alguma tela não recebeu.
+    perdidos = sum(len(confirmados - v) for v in vistos)
+    # Critério: a bipagem (o que o operador sente na mão) responde em < 1 s no p95, e nenhuma tela perde evento.
+    ok = cinco == 0 and rede == 0 and perdidos == 0 and percentil(scan, .95) < 1000
     det = (f"{telas} telas, {bipadas_por_s:g} bipadas/s, janela {janela_ms} ms -> "
            f"{len(todas)} req em {dur:.0f}s ({len(todas) / dur:.0f}/s); bipagem p95 {percentil(scan, .95):.0f} ms; "
-           f"eventos por tela ~{statistics.mean(eventos_recebidos.values() or [0]):.0f}; 5xx={cinco}, rede={rede} "
+           f"eventos por tela ~{statistics.mean(eventos_recebidos.values() or [0]):.0f}; "
+           f"perdidos {perdidos} de {len(confirmados) * telas}; 5xx={cinco}, rede={rede} "
            f"{dict(medidas.erros_rede) if rede else ''}")
     return Resultado("Telas ao vivo no pico da expedição", ok, det, ["", *linhas])
 

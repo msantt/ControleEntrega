@@ -5,9 +5,11 @@ Ordem dos middlewares (o ÚLTIMO adicionado é o MAIS externo, roda primeiro):
 """
 import asyncio
 import logging
+import os
 import time
 from contextlib import asynccontextmanager
 
+import anyio.to_thread
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -17,7 +19,7 @@ from sqlalchemy import text
 import app.models  # noqa: F401  (registra todos os models)
 from app import __version__
 from app.core.config import get_settings
-from app.core.database import engine
+from app.core.database import POOL_MAXIMO, dsn_libpq, engine
 from app.core.events import hub
 from app.core.exceptions import DomainError
 from app.core.web import FrontendMiddleware, SegurancaMiddleware
@@ -40,14 +42,21 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # O hub de tempo real precisa do loop do servidor para publicar a partir
-    # das threads dos endpoints síncronos (ver core/events.py).
-    hub.bind_loop(asyncio.get_running_loop())
+    # Threads para endpoints "def" = conexões do pool deste processo.
+    # Mais threads que conexões só cria fila escondida esperando o pool
+    # (com 4 processos, cada um tem 20 conexões; 40 threads ficariam
+    # disputando 20 conexões e estourando o timeout no pico).
+    anyio.to_thread.current_default_thread_limiter().total_tokens = POOL_MAXIMO
+    # Tempo real entre processos: LISTEN/NOTIFY no Postgres (ver core/events.py).
+    hub.iniciar(asyncio.get_running_loop(), dsn_libpq(settings.DATABASE_URL))
     dist = settings.frontend_dist_path
     if settings.SERVIR_FRONTEND and not (dist / "index.html").is_file():
         logger.warning("Front não encontrado em %s: rode 'npm run build' na pasta frontend "
                        "(a API funciona, mas a tela não abre por esta porta).", dist)
+    logger.info("ControleEntrega %s no ar | processo %s | %s conexões neste processo | %s processo(s) no total",
+                __version__, os.getpid(), POOL_MAXIMO, settings.WORKERS)
     yield
+    hub.parar()
 
 
 app = FastAPI(

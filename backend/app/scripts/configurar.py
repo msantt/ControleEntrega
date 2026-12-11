@@ -21,6 +21,7 @@ justamente quem cria esse .env.
 import argparse
 import contextlib
 import getpass
+import os
 import re
 import secrets
 import socket
@@ -122,6 +123,9 @@ def configurar(caminho: Path, rede: bool, interativo: bool) -> dict[str, str]:
     porta = atual.get("PORT") or "8000"
     host = "0.0.0.0" if rede else (atual.get("HOST") or "127.0.0.1")  # noqa: S104 - modo rede é escolha explícita
     novo["HOST"], novo["PORT"] = host, porta
+    # Processos do servidor: no modo rede (vários PCs usando), 1 por par de
+    # núcleos, até 4. Só este PC: 1 basta. Quem já escolheu, mantém.
+    novo["WORKERS"] = atual.get("WORKERS") or (str(max(1, min(4, (os.cpu_count() or 2) // 2))) if rede else "1")
     base = f"http://{ip_da_rede() if rede else 'localhost'}:{porta}"
     novo["FRONTEND_URL"] = base  # links de convite/redefinição de senha apontam para cá
     origens = {o for o in atual.get("CORS_ORIGINS", "").split(",") if o} | {base, "http://localhost:5173"}
