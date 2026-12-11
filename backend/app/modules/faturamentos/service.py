@@ -68,7 +68,7 @@ class FaturamentoService:
         em trânsito ou entregue, a NF já virou trabalho real e não pode
         simplesmente sumir; cancele os paletes primeiro.
         """
-        f = self.get(nf)
+        f = self._travar(nf)
         if f.status == FaturamentoStatus.CANCELADA:
             raise Conflict(f"NF {nf} já está cancelada")
         if self.paletes.tem_ativo(f.id):
@@ -82,8 +82,18 @@ class FaturamentoService:
         self.db.refresh(f)
         return f
 
-    def delete(self, nf: str) -> None:
+    def _travar(self, nf: str):
+        """Busca a NF e trava o PEDIDO dela (mesma trava de faturar, gerar
+        paletes e bipar). Sem isso, cancelar a NF enquanto alguém gera os
+        paletes dela deixava NF CANCELADA com palete ativo: a checagem
+        "tem palete ativo?" não enxergava os paletes ainda não commitados."""
         f = self.get(nf)
+        self.pedidos.get_for_update(f.pedido_id)
+        self.db.refresh(f)
+        return f
+
+    def delete(self, nf: str) -> None:
+        f = self._travar(nf)
         # Antes: qualquer palete travava a exclusão. Agora só palete ativo
         # trava — NF que só tem palete cancelado pode ser excluída (ex.:
         # NF criada por engano, paletes gerados e logo cancelados).

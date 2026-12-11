@@ -177,6 +177,27 @@ Ações perigosas exigem **nível mínimo** além da permissão (ex.: excluir pe
 
 **Migração 0002 (quem já tinha a v3):** `username` vira `username@controle.local`; admins continuam admins; **operador/entregador ficam sem cargo** (sem permissões) até você atribuir um.
 
+## Teste de estresse
+`backend/estresse/estresse.py` tenta quebrar o servidor **de verdade** (HTTP + WebSocket), num banco de teste:
+
+```bash
+cd backend
+# precisa do requirements-dev.txt (httpx). Em outro terminal: servidor apontando para um banco de TESTE (o script cria dados)
+python -m estresse.estresse --email admin@... --senha ... --cenarios corrida,carga,ao-vivo,volume
+python -m estresse.estresse --email admin@... --senha ... --cenarios ao-vivo --telas 40 --bipadas 5
+```
+
+| Cenário | O que faz | Resultado na 6.1.1 |
+|---|---|---|
+| `corrida` | 6 disputas no mesmo instante (mesmo palete, saldo da NF, cancelar × faturar, cancelar NF × gerar...) | 6/6 ✔ (3 estavam quebradas na 6.1.0) |
+| `carga` | 40 usuários navegando e bipando por 30 s | 0 erros, ~76 req/s |
+| `ao-vivo` | 20 telas de Despacho com WebSocket + 2 bipagens/s | bipagem p50 34 ms, p95 0,32 s, 0 erros |
+| `volume` | 20 mil paletes e mede as telas | tela mais lenta: 56 ms |
+
+Ponto de ruptura medido: 40 telas + 5 bipagens/s (18 mil/hora) seguem sem erro, com bipagem p95 ~1 s. O teto é ~66 req/s por ser **1 processo** Python (necessário enquanto o tempo real e o bloqueio de login forem em memória). Para passar disso: vários workers + `LISTEN/NOTIFY` do Postgres no hub de eventos.
+
+As corridas também estão no pytest (`tests/test_concorrencia.py`), então o CI pega se alguém mexer nas travas.
+
 ## Limites conhecidos (honestidade)
 - Bloqueio de login e hub de tempo real são em memória (1 processo). (Resolvido na 6.1: trocar a senha agora derruba as outras sessões na hora.)
 - O bloqueio por email continua existindo: alguém pode travar UMA conta por 15 min errando a senha 5 vezes de propósito. O limite por IP (20 falhas/15 min) não impede isso, mas impede varrer muitas contas e muitos resets do mesmo lugar — e em produção os limiters devem ir para Redis, com a mesma interface.

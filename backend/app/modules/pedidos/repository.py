@@ -38,7 +38,23 @@ class PedidoRepository(BaseRepository[Pedido]):
         return self.db.scalar(stmt)
 
     def get_for_update(self, pedido_id: int) -> Pedido | None:
-        return self.db.scalar(select(Pedido).where(Pedido.id == pedido_id).with_for_update(of=Pedido))
+        """Trava a linha do pedido (SELECT ... FOR UPDATE) e RELÊ os dados dele.
+
+        A trava do pedido é o "semáforo" de tudo que mexe nele: faturar,
+        gerar paletes, bipar, cancelar. Ordem fixa em todo o sistema:
+        **pedido primeiro, palete depois** — duas transações que travam na
+        mesma ordem nunca ficam esperando uma pela outra (deadlock).
+
+        `populate_existing`: se o pedido já estava carregado nesta sessão
+        (lido ANTES da trava), o SQLAlchemy devolveria a cópia da memória,
+        com o status antigo. Achado no teste de estresse: um cancelamento
+        commitado enquanto a NF esperava a trava passava despercebido, e a
+        NF era criada num pedido já CANCELADO. Relendo, quem esperou a
+        trava enxerga o que o outro gravou.
+        """
+        stmt = (select(Pedido).where(Pedido.id == pedido_id).with_for_update(of=Pedido)
+                .execution_options(populate_existing=True))
+        return self.db.scalar(stmt)
 
     def list_filtered(self, skip: int, limit: int, q: str | None, status: str | None, cliente_codigo: str | None):
         stmt = select(Pedido).join(Cliente, Pedido.cliente_id == Cliente.id)

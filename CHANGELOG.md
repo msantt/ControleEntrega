@@ -2,6 +2,28 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versões em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [6.1.1] - 2026-12-11
+
+Achados do teste de estresse (`backend/estresse/`), todos reproduzidos contra o servidor real antes de corrigir.
+
+### Corrigido
+- **Pedido preso em `ENTREGA_PARCIAL`** com todos os paletes entregues: dois coletores entregando os últimos paletes no mesmo instante recalculavam o status vendo um ao outro "em trânsito" (12 de 15 pedidos no estresse). A bipagem agora trava o pedido antes do palete.
+- **NF emitida em pedido cancelado**: a trava do pedido devolvia a cópia já carregada na memória, com o status antigo (14 de 25). `get_for_update` agora relê o pedido do banco.
+- **NF cancelada com palete ativo**: cancelar/excluir NF não travava nada; gerar paletes ao mesmo tempo passava (29 de 30). Agora travam o pedido e releem a NF.
+- **Servidor congelando ~30 s no pico**: o WebSocket consultava o banco dentro do event loop; com o pool de conexões cheio, o servidor inteiro parava (76 erros 500 com 20 telas ao vivo). A autenticação do WebSocket roda numa thread.
+- Pool de conexões menor que o número de threads do servidor (15 × 40): agora 10 + 30, configurável (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT`).
+- Pool cheio ou banco fora do ar respondem **503 + Retry-After** com mensagem clara, em vez de 500.
+
+### Alterado
+- Tempo real: as telas juntam os eventos de ~1 s numa recarga só (com sorteio entre telas) em vez de recarregar tudo a cada bipagem. Bipagem no pico: de 0,8 s para 34 ms (p50). O destaque do palete continua instantâneo.
+- Reconexão do WebSocket com sorteio, para as telas não voltarem todas juntas quando o servidor reinicia.
+- "Último uso" do dispositivo gravado no máximo 1×/min (antes, toda bipagem do mesmo coletor disputava a mesma linha do banco).
+- Ordem de travas documentada: **pedido primeiro, palete depois**, em todo o sistema.
+
+### Adicionado
+- `backend/estresse/estresse.py`: corridas, carga mista, telas ao vivo (WebSocket) e volume, com ✔/✘ por cenário.
+- `tests/test_concorrencia.py`: as corridas viraram testes de regressão (confirmado que falham sem as correções).
+
 ## [6.1.0] - 2026-12-11
 
 ### Adicionado

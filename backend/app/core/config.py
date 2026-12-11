@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 480
+
+    # Pool de conexões com o Postgres (ver app/core/database.py).
+    # O FastAPI atende até 40 requisições "def" ao mesmo tempo (threads);
+    # cada uma segura 1 conexão. Pool menor que isso = fila escondida.
+    DB_POOL_SIZE: int = 10       # conexões sempre abertas
+    DB_MAX_OVERFLOW: int = 30    # extras abertas no pico (10 + 30 = 40)
+    DB_POOL_TIMEOUT: int = 10    # segundos esperando conexão antes de responder 503
     CORS_ORIGINS: str = "http://localhost:5173"
 
     # primeiro admin (só usado pelo script de seed)

@@ -66,6 +66,11 @@ class PaleteRepository(BaseRepository[Palete]):
             stmt = stmt.with_for_update(of=Palete)
         return self.db.scalars(stmt).unique().first()
 
+    def pedido_id_do_codigo(self, codigo: str) -> int | None:
+        """Só o pedido do palete, sem travar nada (o pedido de um palete nunca muda).
+        Serve para a bipagem travar o PEDIDO antes do palete (ver PaleteService.transicionar)."""
+        return self.db.scalar(select(Palete.pedido_id).where(Palete.codigo == codigo.strip().upper()))
+
     def do_faturamento(self, faturamento_id: int) -> list[Palete]:
         stmt = (select(Palete).where(Palete.faturamento_id == faturamento_id)
                 .options(*self._opcoes_leitura()).order_by(Palete.sequencia))

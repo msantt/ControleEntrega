@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import exc as sa_exc
 from sqlalchemy import text
 
 import app.models  # noqa: F401  (registra todos os models)
@@ -89,6 +90,19 @@ app.add_middleware(SegurancaMiddleware)
 async def domain_error_handler(_: Request, exc: DomainError):
     headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.message}, headers=headers)
+
+
+@app.exception_handler(sa_exc.TimeoutError)
+@app.exception_handler(sa_exc.OperationalError)
+async def banco_ocupado(request: Request, exc: Exception):
+    """Pool de conexões cheio (pico) ou banco fora do ar: não é bug do código,
+    é o servidor sem fôlego. 503 + Retry-After diz ao front "tente de novo
+    daqui a pouco" (o React Query já refaz 1 vez) em vez de um 500 genérico."""
+    rid = getattr(request.state, "request_id", "-")
+    logger.warning("Banco indisponível/ocupado rid=%s em %s %s: %s", rid, request.method, request.url.path,
+                   type(exc).__name__)
+    return JSONResponse(status_code=503, headers={"Retry-After": "2"},
+                        content={"detail": f"Servidor ocupado ou banco indisponível. Tente de novo (código {rid})."})
 
 
 @app.exception_handler(Exception)

@@ -1,5 +1,6 @@
 import hashlib
 import secrets
+from datetime import timedelta
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -84,5 +85,10 @@ class DispositivoService:
         d = self.db.scalar(select(Dispositivo).where(Dispositivo.token_hash == hash_token(raw.strip())))
         if not d or not d.ativo:
             return None
-        d.ultimo_uso_em = utcnow()
+        # "Último uso" no máximo 1x por minuto (igual à sessão do login).
+        # Gravar a cada bipada fazia TODAS as bipagens do mesmo coletor
+        # disputarem a mesma linha do banco até o commit: uma fila escondida.
+        agora = utcnow()
+        if d.ultimo_uso_em is None or agora - d.ultimo_uso_em >= timedelta(minutes=1):
+            d.ultimo_uso_em = agora
         return d

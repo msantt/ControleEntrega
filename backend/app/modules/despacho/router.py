@@ -1,6 +1,7 @@
 import asyncio
 
 from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal, get_db
@@ -36,14 +37,22 @@ def eventos(limit: int = Query(20, ge=1, le=100), db: Session = Depends(get_db))
     return DespachoService(db).feed(limit)
 
 
+def _autenticar_ws(token: str) -> None:
+    with SessionLocal() as db:
+        user = user_from_token(token, db)
+        guard.exigir(user, "despacho:ver")
+
+
 @router.websocket("/ws")
 async def ws(websocket: WebSocket, token: str = ""):
     """Tempo real: o servidor EMPURRA cada mudança de status. Navegador não manda header
     no WebSocket, por isso o JWT vem na query (?token=)."""
     try:
-        with SessionLocal() as db:
-            user = user_from_token(token, db)
-            guard.exigir(user, "despacho:ver")
+        # Banco é síncrono: roda numa thread. Chamado direto aqui (dentro do
+        # event loop), um pool cheio congelava o SERVIDOR INTEIRO: o loop
+        # ficava parado esperando conexão, e as threads que iam devolver
+        # conexões precisavam do loop para terminar — deadlock de 30 s.
+        await run_in_threadpool(_autenticar_ws, token)
     except DomainError:
         await websocket.close(code=4401)
         return
