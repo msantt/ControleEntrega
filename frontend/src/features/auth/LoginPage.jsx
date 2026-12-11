@@ -8,7 +8,8 @@ export default function LoginPage() {
   const [form, setForm] = useState({ email: '', password: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  if (user) return <Navigate to="/" replace />
+  // Depois do login, abre a página inicial que a PESSOA escolheu (preferência salva na conta).
+  if (user) return <Navigate to={user.preferencias?.pagina_inicial || '/'} replace />
 
   const submit = async (e) => {
     e.preventDefault()

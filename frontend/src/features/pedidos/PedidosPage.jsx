@@ -4,12 +4,12 @@ import { STATUS_PEDIDO, fmtDateTime, fmtNum } from '../../shared/format'
 import { Button, Empty, ErrorBox, Loading, PageHead, Pagination, PedidoBadge } from '../../shared/ui'
 import { useAuth } from '../auth/AuthContext'
 import NovoPedidoModal from './NovoPedidoModal'
-import { PEDIDOS_PAGE, usePedidosList } from './usePedidos'
+import { usePedidosList } from './usePedidos'
 
 export default function PedidosPage() {
   const nav = useNavigate()
   const { can } = useAuth()
-  const { list, page, setPage, q, setQ, status, setStatus } = usePedidosList()
+  const { list, pageSize, page, setPage, q, setQ, status, setStatus } = usePedidosList()
   const [novo, setNovo] = useState(false)
 
   return (
@@ -43,7 +43,7 @@ export default function PedidosPage() {
               </table>
             </div>
           )}
-          <Pagination page={page} total={list.data.total} limit={PEDIDOS_PAGE} onPage={setPage} />
+          <Pagination page={page} total={list.data.total} limit={pageSize} onPage={setPage} />
         </div>
       )}
       {novo && <NovoPedidoModal onClose={() => setNovo(false)} onCreated={(p) => nav(`/pedidos/${p.numero}`)} />}

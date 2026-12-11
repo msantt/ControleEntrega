@@ -102,6 +102,7 @@ function UsuarioModal({ id, cargos, onClose, onConvite }) {
   const salvarDados = useAcao((body) => acessoApi.usuarios.update(id, body), 'Dados salvos')
   const salvarPerms = useAcao((body) => acessoApi.usuarios.setPermissoes(id, body), 'Permissões salvas — já valem para o usuário')
   const reenviar = useAcao(() => acessoApi.usuarios.reenviar(id), 'Convite reenviado')
+  const encerrarSessoes = useAcao(() => acessoApi.usuarios.encerrarSessoes(id), (r) => r.message)
 
   if (isLoading || !dados || !catalogo || !estado) return <Modal title="Usuário" onClose={onClose}>{error ? <ErrorBox error={error} /> : <Loading />}</Modal>
 
@@ -140,6 +141,9 @@ function UsuarioModal({ id, cargos, onClose, onConvite }) {
           {eu.is_admin && <label className="perm-check"><input type="checkbox" checked={dados.is_admin} onChange={(e) => setDados({ ...dados, is_admin: e.target.checked })} /> Administrador</label>}
           <div className="form-actions">
             {d.status === 'pendente' && <Button variant="ghost" type="button" busy={reenviar.isPending} onClick={() => reenviar.mutate(null, { onSuccess: onConvite })}>Reenviar convite</Button>}
+            {d.status === 'ativo' && <Button variant="ghost" type="button" busy={encerrarSessoes.isPending}
+              title="Desloga a pessoa de todos os computadores agora (não muda senha nem permissões)"
+              onClick={() => window.confirm(`Deslogar ${d.nome} de todos os computadores?`) && encerrarSessoes.mutate()}>Encerrar sessões</Button>}
             <Button busy={salvarDados.isPending} type="submit">Salvar dados</Button>
           </div>
         </form>
@@ -187,7 +191,7 @@ export default function UsuariosTab() {
           {list.data.items.length === 0 ? <Empty>Nenhum usuário encontrado.</Empty> : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Nome</th><th>Email</th><th>Cargo</th><th>Situação</th></tr></thead>
+                <thead><tr><th>Nome</th><th>Email</th><th>Cargo</th><th>Último login</th><th>Situação</th></tr></thead>
                 <tbody>
                   {list.data.items.map((u) => {
                     const [tone, label] = STATUS[u.status]
@@ -196,6 +200,7 @@ export default function UsuariosTab() {
                         <td><b>{u.nome}</b> {u.is_admin && <Badge tone="indigo">Admin</Badge>} {u.pendencias?.length > 0 && <span title={u.pendencias.join('\n')}>⚠️</span>}</td>
                         <td>{u.email}</td>
                         <td>{u.cargo ? `${u.cargo.nome} • ${u.cargo.setor} (nív. ${u.cargo.nivel})` : '—'}</td>
+                        <td className="muted">{u.ultimo_login_em ? fmtDateTime(u.ultimo_login_em) : 'nunca'}</td>
                         <td><Badge tone={tone}>{label}</Badge></td>
                       </tr>
                     )
