@@ -29,6 +29,6 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S105", "S106", "E702", "S311", "E402", "E501", "B018", "B023", "SIM117"]  # conftest configura o ambiente ANTES de importar o app  # senhas de teste fixas, `;` em fixtures curtas
+"tests/*" = ["S105", "S106", "E702", "S311", "S104", "E402", "E501", "B018", "B023", "SIM117"]  # conftest configura o ambiente ANTES de importar o app  # senhas de teste fixas, `;` em fixtures curtas
 "app/scripts/*" = ["S105", "E501"]
 "app/modules/auth/schemas.py" = ["S105"]  # token_type = "bearer" não é senha
