@@ -34,4 +34,6 @@ def test_status_pedido():
     assert calcular_status(["ENTREGUE", "EM_TRANSITO"]) == P.ENTREGA_PARCIAL
     assert calcular_status(["ENTREGUE", "ENTREGUE", "CANCELADO"]) == P.ENTREGUE
     assert calcular_status(["ENTREGUE", "RECUSADO"]) == P.COM_RECUSA
-    assert calcular_status(["CANCELADO", "CANCELADO"]) == P.CANCELADO
+    # Todos os paletes cancelados NÃO cancelam o pedido: ele volta a ABERTO.
+    # Cancelar o pedido é ação explícita (exige NF cancelada antes).
+    assert calcular_status(["CANCELADO", "CANCELADO"]) == P.ABERTO

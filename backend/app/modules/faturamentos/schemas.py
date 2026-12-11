@@ -1,6 +1,8 @@
 from datetime import date
 from decimal import Decimal
 
+from app.core.tipos import Dinheiro
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.modules.faturamentos.models import FaturamentoStatus
@@ -32,7 +34,7 @@ class FaturamentoOut(BaseModel):
     pedido_numero: str
     cliente_nome: str
     quantidade: int
-    valor: Decimal | None
+    valor: Dinheiro | None
     emitido_em: date
     status: FaturamentoStatus
     motivo_cancelamento: str | None = None

@@ -1,5 +1,5 @@
 from sqlalchemy import func, select
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import joinedload, lazyload, selectinload
 
 from app.core.busca import ESCAPE, padrao_busca
 from app.core.repository import BaseRepository
@@ -37,9 +37,19 @@ class PaleteRepository(BaseRepository[Palete]):
     # A listagem NÃO carrega eventos: ela não os serializa (com_eventos
     # é False), e trazê-los seria buscar dado que ninguém vai ler.
     def _opcoes_leitura(self):
+        # `Pedido.itens` é lazy="selectin" no modelo (o detalhe do pedido
+        # sempre precisa dos itens). Sem o lazyload abaixo, carregar o
+        # pedido de cada palete dispararia também a query dos itens — que
+        # o palete nunca serializa. No SQLAlchemy 2.1 isso virou 2 queries
+        # extras em toda listagem; aqui dizemos explicitamente "não traga".
         return (
             joinedload(Palete.pedido).joinedload(Pedido.cliente),
-            joinedload(Palete.faturamento),
+            joinedload(Palete.pedido).lazyload(Pedido.itens),
+            # A NF também aponta para o pedido (Faturamento.pedido é
+            # lazy="joined"), e por esse caminho os itens voltariam a ser
+            # carregados. O pedido é o MESMO já trazido acima: lazyload aqui
+            # faz o SQLAlchemy pegá-lo do identity map, sem query.
+            joinedload(Palete.faturamento).lazyload(Faturamento.pedido),
             joinedload(Palete.entregador),
         )
 

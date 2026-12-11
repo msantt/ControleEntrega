@@ -12,6 +12,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict
 
+from app.core.tipos import Dinheiro
 from app.modules.faturamentos.models import FaturamentoStatus
 
 
@@ -39,8 +40,8 @@ class RelatorioFaturamentoLinha(BaseModel):
     # `valor` é o valor que CONTA no relatório: NF cancelada foi estornada,
     # então vale 0 aqui. `valor_original` guarda o valor que a NF tinha
     # quando foi emitida, para a linha não perder a informação (auditoria).
-    valor: Decimal = Decimal("0")
-    valor_original: Decimal | None = None
+    valor: Dinheiro = Decimal("0")
+    valor_original: Dinheiro | None = None
     status: FaturamentoStatus | None = None
     # Chave do agrupamento: nº da NF (agrupar=nf), código do cliente
     # (agrupar=cliente) ou data ISO (agrupar=dia).
@@ -59,7 +60,7 @@ class RelatorioFaturamentoTotais(BaseModel):
     """
 
     quantidade_nfs: int
-    valor_total: Decimal
+    valor_total: Dinheiro
     entregues: int
     recusados: int
     canceladas: int
