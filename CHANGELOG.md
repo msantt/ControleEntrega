@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versões em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [6.3.0] - 2026-12-11
+
+Instalação em **1 clique**: antes era preciso instalar Python, Node e PostgreSQL à mão e criar o banco com SQL no pgAdmin.
+
+### Adicionado
+- `Instalar-Servidor` instala sozinho pelo **winget** o que faltar: Python 3.12, PostgreSQL 16 e, só se a tela não vier compilada, Node.js. Ignora o atalho falso "python" da Microsoft Store.
+- `app/scripts/preparar_banco.py`: cria o usuário `controle` e o banco com senha aleatória e grava o `DATABASE_URL`. Se o banco já conecta (atualização), não mexe. Se já havia PostgreSQL, pede a senha do `postgres` uma vez e não a grava.
+- PostgreSQL instalado agora ganha senha de superusuário aleatória, guardada em `backend\SENHA-POSTGRES.txt` legível só por administradores.
+- Instalador se reabre como administrador sozinho (UAC), desbloqueia os arquivos do ZIP baixado, para o servidor antes de atualizar e **liga o servidor uma vez para conferir o `/health`** antes de dizer "Pronto".
+- Workflow **Release** (`.github/workflows/release.yml`): ZIP com a tela já compilada (`frontend/dist` + marca `.versao`), sem `.env`/`.venv`/`node_modules`. Disparo por tag `vX.Y.Z` ou manual.
+- `-CompilarTela` força recompilar; pergunta "ligar com o Windows" no modo rede.
+- `tests/test_preparar_banco.py`: cria, não mexe no que funciona, pede senha, senha errada, PostgreSQL desligado.
+
 ## [6.2.0] - 2026-12-11
 
 Servidor pronto para **vários processos** (`WORKERS`). Medido na mesma máquina de 4 núcleos: carga mista de 72 → 146 req/s; bipagem no pico (40 telas + 5 bipagens/s) de p95 1,6 s → 0,48 s; 0 eventos perdidos.

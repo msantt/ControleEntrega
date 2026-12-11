@@ -11,30 +11,32 @@ Cada pessoa entra com **o próprio login** em qualquer PC. Preferências (tema, 
 
 ## 1. Servidor
 
-**Pré-requisitos** (instale uma vez):
-1. [Python 3.11+](https://www.python.org/downloads/) — marque **"Add python.exe to PATH"**.
-2. [Node.js 20 LTS](https://nodejs.org/) — só para compilar a tela; não fica rodando.
-3. [PostgreSQL 16](https://www.postgresql.org/download/windows/) — anote a senha do usuário `postgres`.
-   Crie o banco (pgAdmin ou `psql -U postgres`):
-   ```sql
-   CREATE USER controle WITH PASSWORD 'uma-senha-boa';
-   CREATE DATABASE controle_entrega OWNER controle;
-   ```
-   *(Alternativa: Docker Desktop + `docker compose up -d db` na pasta do projeto.)*
+**Pré-requisitos:** nenhum além de Windows 10/11 com internet. O instalador baixa sozinho o que faltar pelo **winget** (o instalador de programas que já vem no Windows):
+
+| Programa | Quando é instalado |
+|---|---|
+| Python 3.12 | se não houver Python 3.11+ (o atalho falso "python" da Microsoft Store é ignorado) |
+| PostgreSQL 16 | se não houver nenhum PostgreSQL no PC (serviço do Windows ou algo na porta 5432, como Docker) |
+| Node.js LTS | **só** se a tela não vier compilada (ZIP do código-fonte em vez do ZIP da Release) |
 
 **Instalar:**
-1. Baixe o projeto (botão *Code → Download ZIP* do GitHub, na branch desejada) e extraia, por exemplo, em `C:\ControleEntrega`.
-2. Duplo clique em `instalador\Instalar-Servidor.bat`. Ele pergunta:
-   - se **outros PCs** vão usar (libera a porta 8000 no firewall — rode *como Administrador* para isso);
-   - se quer **dados de demonstração**;
-   - dados do banco e do **primeiro admin** (gera o `backend\.env` com uma `SECRET_KEY` aleatória).
-3. No fim ele mostra o endereço para os outros PCs (ex.: `http://192.168.0.10:8000`) e cria os atalhos:
-   - **ControleEntrega** (Área de Trabalho e Menu Iniciar) — abre o sistema;
-   - **Parar ControleEntrega** (Menu Iniciar) — encerra o servidor.
+1. Baixe o ZIP da [Release](https://github.com/msantt/ControleEntrega/releases) mais nova (`ControleEntrega-X.Y.Z.zip`, já traz a tela compilada) e extraia, por exemplo, em `C:\ControleEntrega`.
+   *(O ZIP do botão Code → Download ZIP também serve: só demora mais porque instala o Node e compila a tela.)*
+2. Duplo clique em `instalador\Instalar-Servidor.bat` e clique **Sim** na janela do Windows pedindo administrador.
+3. Responda até 3 perguntas: outros PCs vão usar? dados de demonstração? ligar sozinho com o Windows? E também o email/senha do primeiro admin.
+4. O resto é sozinho:
+   - instala o que faltar;
+   - **cria o usuário e o banco no PostgreSQL com senha aleatória** (sem pgAdmin, sem SQL);
+   - gera o `backend\.env`, cria as tabelas e os atalhos, e libera o firewall;
+   - **liga o servidor uma vez para conferir** que responde, e só então diz "Pronto".
 
-Opções pela linha de comando: `Instalar-Servidor.bat -Rede -Demo -IniciarComWindows`.
+Se o PostgreSQL **já existia** no PC, ele pede a senha do usuário `postgres` uma única vez (para criar o banco; ela não é gravada). Se o PostgreSQL foi **instalado agora**, a senha do `postgres` é aleatória e fica em `backend\SENHA-POSTGRES.txt` (só administradores leem): guarde num cofre de senhas e apague o arquivo. O sistema não usa essa senha no dia a dia: ele roda com o usuário `controle`, que só manda no banco dele.
 
-**Atualizar:** baixe a versão nova por cima (o `backend\.env` não vem no ZIP, então é preservado) e rode `Instalar-Servidor.bat` de novo. As migrations do banco são aplicadas sozinhas — o launcher também as aplica a cada abertura.
+Atalhos criados: **ControleEntrega** (Área de Trabalho e Menu Iniciar) e **Parar ControleEntrega** (Menu Iniciar).
+
+Opções pela linha de comando: `Instalar-Servidor.bat -Rede -Demo -IniciarComWindows` (sem perguntas) e `-CompilarTela` (força recompilar a tela, para quem mexeu no frontend).
+
+**Atualizar:** extraia o ZIP novo **por cima** da mesma pasta (o `backend\.env` não vem no ZIP, então é preservado) e rode `Instalar-Servidor.bat` de novo. Ele para o servidor, atualiza tudo, aplica as migrations e confere que subiu; não pede senha do banco de novo.
 
 > Depois da 6.1 todo mundo precisa **entrar de novo uma vez** (os tokens antigos não tinham sessão).
 
@@ -64,8 +66,11 @@ Qualquer erro vira uma **janela de aviso** com o caminho do log. Logs em `logs\l
 
 | Sintoma | Causa provável |
 |---|---|
+| Instalador: "este Windows nao tem o winget" | Windows antigo: instale o *Instalador de Aplicativo* pela Microsoft Store, ou instale Python/PostgreSQL à mão e rode de novo |
+| Instalador: senha do `postgres` incorreta 3 vezes | Esqueceu a senha do PostgreSQL que já existia: redefina pelo `pg_hba.conf` (troque `scram-sha-256` por `trust` em `127.0.0.1`, reinicie o serviço, `ALTER USER postgres PASSWORD '...'`, volte o `pg_hba.conf`) |
+| Instalador: "Instalei o X, mas esta janela ainda nao o enxerga" | Raro: o Windows não atualizou o PATH. Feche e rode o instalador de novo |
 | "Nao consegui atualizar o banco de dados" | PostgreSQL desligado, ou usuário/senha/banco do `DATABASE_URL` não existem |
 | Servidor para ao iniciar, log fala de `SECRET_KEY` | `.env` com chave de exemplo/curta: rode `backend\.venv\Scripts\python -m app.scripts.configurar` |
 | Outro PC não abre | Servidor instalado sem "outros PCs" (`HOST=127.0.0.1`), firewall bloqueando a 8000, ou rede marcada como *Pública* no Windows |
-| Script `.ps1` não executa | Use os `.bat` (eles passam `-ExecutionPolicy Bypass` só para aquele script) |
+| Script `.ps1` não executa | Use os `.bat` (eles passam `-ExecutionPolicy Bypass` só para aquele script; o instalador também desbloqueia os arquivos baixados) |
 | Tela antiga depois de atualizar | Ctrl+F5 (o service worker atualiza na próxima abertura) |

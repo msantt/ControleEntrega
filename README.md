@@ -4,7 +4,7 @@ Expedição com rastreio por **palete**: `Pedido → Faturamento (NF) → Palete
 
 > Por [@msantt](https://github.com/msantt)
 
-**Instalar no Windows (servidor + outros PCs):** veja [`INSTALACAO.md`](INSTALACAO.md) — é duplo clique em `instalador\Instalar-Servidor.bat`.
+**Instalar no Windows (servidor + outros PCs):** veja [`INSTALACAO.md`](INSTALACAO.md) — é baixar o ZIP da Release e dar duplo clique em `instalador\Instalar-Servidor.bat`: ele instala Python e PostgreSQL se faltarem e cria o banco sozinho.
 O que mudou em cada versão: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Novidades da 6.1

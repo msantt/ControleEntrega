@@ -1,0 +1,65 @@
+# Release: gera o ZIP pronto para instalar, COM a tela já compilada (frontend/dist).
+# Assim o PC da empresa não precisa de Node.js: baixa o ZIP, extrai, duplo clique
+# em instalador\Instalar-Servidor.bat.
+#
+# Como disparar:
+#   - criar e enviar uma tag:  git tag v6.3.0 && git push origin v6.3.0
+#   - ou na aba Actions > Release > Run workflow (usa a versão do frontend/package.json)
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write  # criar a Release e anexar o ZIP
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Versão
+        id: v
+        run: |
+          versao=$(node -p "require('./frontend/package.json').version")
+          echo "versao=$versao" >> "$GITHUB_OUTPUT"
+          # tag enviada tem que bater com a versão do código (evita Release com número errado)
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$versao" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} diferente da versão do package.json (v$versao)"; exit 1
+          fi
+
+      - name: Compilar a tela
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          # o instalador compara esta marca com o package.json para saber que não precisa recompilar
+          echo "${{ steps.v.outputs.versao }}" > dist/.versao
+
+      - name: Montar o ZIP
+        run: |
+          nome="ControleEntrega-${{ steps.v.outputs.versao }}"
+          mkdir -p "pacote/$nome"
+          # git archive = só o que está versionado (nunca .env, .venv, node_modules)
+          git archive HEAD | tar -x -C "pacote/$nome"
+          cp -r frontend/dist "pacote/$nome/frontend/dist"
+          (cd pacote && zip -qr "../$nome.zip" "$nome")
+          ls -lh "$nome.zip"
+
+      - name: Publicar a Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v${{ steps.v.outputs.versao }}"
+          gh release create "$tag" "ControleEntrega-${{ steps.v.outputs.versao }}.zip" \
+            --target "$GITHUB_SHA" --title "ControleEntrega ${{ steps.v.outputs.versao }}" \
+            --notes "Baixe o ZIP abaixo, extraia e dê duplo clique em instalador\\Instalar-Servidor.bat. Novidades: veja o CHANGELOG.md."
