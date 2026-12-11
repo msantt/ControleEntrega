@@ -10,7 +10,8 @@ from app.modules.entregadores.repository import EntregadorRepository
 from app.modules.faturamentos.models import FaturamentoStatus
 from app.modules.faturamentos.repository import FaturamentoRepository
 from app.modules.paletes import domain
-from app.modules.paletes.models import Palete, PaleteEvento, PaleteStatus as S
+from app.modules.paletes.models import Palete, PaleteEvento
+from app.modules.paletes.models import PaleteStatus as S
 from app.modules.paletes.repository import PaleteRepository
 from app.modules.paletes.schemas import PaleteAtual, ResumoFaturamento
 from app.modules.pedidos.domain import calcular_status
@@ -91,7 +92,8 @@ class PaleteService:
 
         partes = domain.dividir_quantidade(restante, quantidade_por_palete)
         if len(partes) > MAX_PALETES_POR_GERACAO:
-            raise Conflict(f"Isso geraria {len(partes)} paletes (máx. {MAX_PALETES_POR_GERACAO}). Aumente a quantidade por palete")
+            raise Conflict(f"Isso geraria {len(partes)} paletes (máx. {MAX_PALETES_POR_GERACAO}). "
+                           "Aumente a quantidade por palete")
 
         seq = self.repo.max_sequencia(fat.id)  # inclui cancelados: códigos nunca se repetem
         novos = []
@@ -109,7 +111,7 @@ class PaleteService:
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict("Conflito ao gerar paletes (alguém gerou ao mesmo tempo). Tente novamente")
+            raise Conflict("Conflito ao gerar paletes (alguém gerou ao mesmo tempo). Tente novamente") from None
         hub.publish({"tipo": "palete.gerado", "nf": fat.numero_nf, "pedido": pedido.numero, "quantidade": len(novos)})
         return self.repo.do_faturamento(fat.id)
 

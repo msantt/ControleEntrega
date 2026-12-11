@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TimestampMixin, utcnow
@@ -46,6 +46,8 @@ class Palete(Base, TimestampMixin):
 class PaleteEvento(Base):
     """Trilha de auditoria: toda bipada/mudança vira uma linha. Nunca é editada."""
     __tablename__ = "palete_eventos"
+    # "o que o usuário X fez no período" (Minha atividade / produtividade)
+    __table_args__ = (Index("ix_palete_eventos_usuario_criado", "usuario_id", "criado_em"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     palete_id: Mapped[int] = mapped_column(ForeignKey("paletes.id", ondelete="CASCADE"), index=True)

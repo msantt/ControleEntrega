@@ -7,15 +7,27 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import utcnow
 from app.core.email import EmailError, send_email
-from app.core.exceptions import DomainError, TooManyRequests, Unauthorized
+from app.core.exceptions import DomainError, NotFound, TooManyRequests, Unauthorized
 from app.core.ratelimit import login_ip_limiter, login_limiter, reset_ip_limiter, reset_limiter
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import create_access_token, hash_password, novo_jti, token_expira_em, verify_password
 from app.modules.acesso import guard
 from app.modules.acesso.repository import AcessoRepository
-from app.modules.auth import tokens
-from app.modules.auth.models import User
-from app.modules.auth.repository import UserRepository
-from app.modules.auth.schemas import CargoResumo, TokenInfo, UserMe
+from app.modules.auth import dispositivo, tokens
+from app.modules.auth.atividade import AtividadeRepository
+from app.modules.auth.models import Sessao, User
+from app.modules.auth.repository import SessaoRepository, UserRepository
+from app.modules.auth.schemas import (
+    AcaoMinha,
+    CargoResumo,
+    EventoMeu,
+    MinhaAtividade,
+    PontoDia,
+    Preferencias,
+    PreferenciasUpdate,
+    SessaoOut,
+    TokenInfo,
+    UserMe,
+)
 
 # Log de segurança: só avisos de bloqueio, nunca senha nem token.
 logger = logging.getLogger("controle_entrega.auth")
@@ -44,9 +56,11 @@ class AuthService:
         self.db = db
         self.users = UserRepository(db)
         self.acesso = AcessoRepository(db)
+        self.sessoes = SessaoRepository(db)
 
     # ---------- login ----------
-    def login(self, email: str, password: str, client_ip: str | None = None) -> str:
+    def login(self, email: str, password: str, client_ip: str | None = None,
+              user_agent: str | None = None, nome_dispositivo: str | None = None) -> str:
         chave = email.strip().lower()
         # Checa os DOIS limites ANTES de verificar a senha, e com a mesma resposta
         # para os dois casos: se checássemos a senha primeiro, o tempo de resposta
@@ -75,7 +89,20 @@ class AuthService:
         # então não faz sentido manter a conta travada. O contador do IP não é
         # resetado — ele mede o comportamento daquele IP, não de uma conta só.
         login_limiter.reset(chave)
-        return create_access_token(str(user.id))
+        return self._abrir_sessao(user, client_ip, user_agent, nome_dispositivo)
+
+    def _abrir_sessao(self, user: User, ip: str | None, user_agent: str | None, nome: str | None) -> str:
+        """Cada login vira uma linha em `sessoes` (o "crachá" daquele PC) e o
+        token leva o jti dela. É isso que distingue cada usuário EM CADA PC."""
+        agora, expira = utcnow(), token_expira_em()
+        jti = novo_jti()
+        self.sessoes.limpar_antigas(agora - timedelta(days=30))
+        self.db.add(Sessao(user_id=user.id, jti=jti, ip=ip, user_agent=(user_agent or "")[:300] or None,
+                           dispositivo=dispositivo.descrever(user_agent, nome), criado_em=agora,
+                           ultimo_uso_em=agora, expira_em=expira))
+        user.ultimo_login_em = agora
+        self.db.commit()
+        return create_access_token(str(user.id), jti, expira)
 
     def me(self, user: User) -> UserMe:
         c = user.cargo
@@ -83,6 +110,81 @@ class AuthService:
             id=user.id, nome=user.nome, email=user.email, is_admin=user.is_admin,
             cargo=CargoResumo(id=c.id, nome=c.nome, setor=c.setor.nome, nivel=c.nivel) if c else None,
             nivel=user.nivel, permissoes=sorted(p for p in user.permissoes if guard.pode(user, p)),
+            preferencias=self.preferencias(user), ultimo_login_em=user.ultimo_login_em,
+            sessao_id=getattr(user, "sessao_id", None),
+        )
+
+    # ---------- sessões (cada PC/navegador logado) ----------
+    def logout(self, user: User) -> None:
+        """Sai SÓ deste PC: revoga a sessão do token usado na requisição."""
+        s = self.sessoes.get(user.sessao_id) if getattr(user, "sessao_id", None) else None
+        if s and s.revogada_em is None:
+            s.revogada_em = utcnow()
+            self.db.commit()
+
+    def listar_sessoes(self, user: User) -> list[SessaoOut]:
+        atual = getattr(user, "sessao_id", None)
+        return [SessaoOut(id=s.id, dispositivo=s.dispositivo, ip=s.ip, criado_em=s.criado_em,
+                          ultimo_uso_em=s.ultimo_uso_em, expira_em=s.expira_em, atual=s.id == atual)
+                for s in self.sessoes.ativas_do_usuario(user.id, utcnow())]
+
+    def revogar_sessao(self, user: User, sessao_id: int) -> None:
+        s = self.sessoes.get(sessao_id)
+        # Sessão de OUTRO usuário responde 404 (e não 403): não confirma que o id existe.
+        if not s or s.user_id != user.id:
+            raise NotFound("Sessão não encontrada")
+        if s.revogada_em is None:
+            s.revogada_em = utcnow()
+            self.db.commit()
+
+    def revogar_outras(self, user: User) -> int:
+        """"Sair de todos os outros PCs" (ex.: esqueceu logado no PC da portaria)."""
+        n = self.sessoes.revogar_do_usuario(user.id, utcnow(), exceto_id=getattr(user, "sessao_id", None))
+        self.db.commit()
+        return n
+
+    # ---------- preferências (o "save" do usuário) ----------
+    def preferencias(self, user: User) -> Preferencias:
+        """Lê o JSON salvo e completa com os padrões. Se uma versão antiga
+        salvou algo que hoje não vale mais, o campo inválido é descartado
+        (volta ao padrão) em vez de quebrar o login do usuário."""
+        salvo = dict(user.preferencias or {})
+        validos = {}
+        for campo in Preferencias.model_fields:
+            if campo in salvo:
+                try:
+                    Preferencias(**{campo: salvo[campo]})
+                    validos[campo] = salvo[campo]
+                except ValueError:
+                    pass
+        return Preferencias(**validos)
+
+    def atualizar_preferencias(self, user: User, data: PreferenciasUpdate) -> Preferencias:
+        atual = self.preferencias(user).model_dump()
+        mudou = data.model_dump(exclude_unset=True)
+        # Revalida o conjunto inteiro (não só o pedaço enviado): o que vai
+        # para o banco é sempre um objeto Preferencias completo e válido.
+        novo = Preferencias(**{**atual, **mudou})
+        # Atribui um dict NOVO: o SQLAlchemy só percebe mudança em coluna
+        # JSON quando o objeto é trocado (mutar o dict no lugar passaria batido).
+        user.preferencias = novo.model_dump()
+        self.db.commit()
+        return novo
+
+    # ---------- minha atividade ----------
+    def atividade(self, user: User, dias: int) -> MinhaAtividade:
+        repo = AtividadeRepository(self.db)
+        desde = utcnow() - timedelta(days=dias)
+        por_status = repo.bipagens_por_status(user.id, desde)
+        serie = repo.bipagens_por_dia(user.id, dias)
+        return MinhaAtividade(
+            dias=dias, total_bipagens=sum(por_status.values()), por_status=por_status,
+            por_dia=[PontoDia(dia=d, bipagens=n) for d, n in serie],
+            eventos=[EventoMeu(codigo=e.palete.codigo, de_status=e.de_status, para_status=e.para_status,
+                               criado_em=e.criado_em, dispositivo=e.dispositivo.nome if e.dispositivo else None,
+                               motivo=e.motivo) for e in repo.eventos_recentes(user.id, 20)],
+            acoes=[AcaoMinha(acao=a.acao, alvo=a.alvo, detalhe=a.detalhe, criado_em=a.criado_em)
+                   for a in repo.acoes_recentes(user.id, 20)],
         )
 
     # ---------- emails com link ----------
@@ -148,6 +250,9 @@ class AuthService:
         if user.email_verificado_em is None:
             user.email_verificado_em = agora  # abrir o link enviado ao email PROVA que a pessoa tem acesso a ele
         tokens.marcar_usado(self.db, t, agora)
+        # Redefiniu a senha pelo link = pode ser que alguém tenha a senha
+        # antiga. Derruba TODAS as sessões: quem estava logado com ela sai.
+        self.sessoes.revogar_do_usuario(user.id, agora)
         self.acesso.registrar(user, "senha_definida", user.email, f"via {t.tipo}")
         self.db.commit()
         login_limiter.reset(user.email)
@@ -156,5 +261,8 @@ class AuthService:
         if not user.password_hash or not verify_password(atual, user.password_hash):
             raise DomainError("Senha atual incorreta")
         user.password_hash = hash_password(nova)
-        self.acesso.registrar(user, "senha_alterada", user.email)
+        # Trocou a senha: derruba os OUTROS PCs (este continua logado). Antes,
+        # tokens antigos valiam até expirar — limite conhecido, agora resolvido.
+        n = self.sessoes.revogar_do_usuario(user.id, utcnow(), exceto_id=getattr(user, "sessao_id", None))
+        self.acesso.registrar(user, "senha_alterada", user.email, f"{n} outra(s) sessão(ões) encerrada(s)" if n else None)
         self.db.commit()

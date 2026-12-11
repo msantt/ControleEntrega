@@ -1,70 +1,54 @@
-"""Relatório de faturamento (lote 2): GET /relatorios/faturamento.
+"""Relatórios: GET /relatorios/{faturamento,entregas,produtividade,paletes-parados}.
 
-Só leitura e só agregação do que já existe em /faturamentos/: por isso a
-permissão é a mesma de leitura de faturamentos, `pedidos:ver` ("Ver
-pedidos e NFs", a mesma do router de faturamentos). Não foi criada uma
-permissão nova (`relatorios:ver`) porque o relatório não expõe nenhum
-dado que o usuário já não possa ver listando as NFs — criar a chave
-exigiria mudar catálogo, seed e cargos sem ganhar proteção real. Se um
-dia o relatório ganhar dados restritos, aí sim vale uma permissão
-própria.
+Permissões (cada rota declara a sua):
+  - faturamento     -> `pedidos:ver` (mesma leitura de /faturamentos/; não
+    expõe nada que o usuário já não veja listando as NFs).
+  - entregas        -> `despacho:ver` (é a visão do despacho, agregada).
+  - paletes-parados -> `paletes:ver` (é uma listagem de paletes filtrada).
+  - produtividade   -> `relatorios:equipe` (nível 3): mostra o desempenho
+    INDIVIDUAL de colegas — dado sensível, por isso chave própria.
+Todas aceitam `formato=csv` para abrir na planilha (ver exportar.py).
 """
-
-import csv
-import io
 from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import require_permission
 from app.modules.faturamentos.models import FaturamentoStatus
-from app.modules.relatorios.schemas import RelatorioFaturamentoResponse
+from app.modules.relatorios.exportar import csv_response
+from app.modules.relatorios.operacao import RelatorioOperacaoService
+from app.modules.relatorios.schemas import (
+    RelatorioEntregas,
+    RelatorioFaturamentoResponse,
+    RelatorioParados,
+    RelatorioProdutividade,
+)
 from app.modules.relatorios.service import RelatorioFaturamentoService
 
-router = APIRouter(prefix="/relatorios", tags=["Relatórios"],
-                   dependencies=[Depends(require_permission("pedidos:ver"))])
+router = APIRouter(prefix="/relatorios", tags=["Relatórios"])
+Formato = Literal["json", "csv"]
 
 # Colunas do CSV, na mesma ordem e com os mesmos nomes dos campos JSON —
 # quem baixa o CSV tem que conseguir conferir linha a linha com o JSON.
 CABECALHO_CSV = ["nf", "pedido", "cliente_codigo", "cliente_nome", "emitido_em",
                  "faturado", "paletizado", "entregue", "recusado", "valor",
                  "valor_original", "status", "grupo", "quantidade_nfs"]
+# Ordem fixa das colunas de bipagem no CSV de produtividade (todas as etapas,
+# mesmo as zeradas: planilha com colunas que mudam de mês a mês não se compara).
+# AGUARDANDO aqui = reabertura (voltar o palete ao estoque).
+ETAPAS = ["SEPARADO", "CARREGADO", "EM_TRANSITO", "ENTREGUE", "RECUSADO", "DEVOLVIDO", "AGUARDANDO", "CANCELADO"]
 
 
-def _csv(relatorio: RelatorioFaturamentoResponse) -> Response:
-    """Mesmos campos do JSON, em CSV. Os totais vão no rodapé como
-    comentários (# ...) e não como linha de dados: uma linha "TOTAIS"
-    no meio das NFs quebraria quem importa o CSV numa planilha (o nº da
-    NF deixaria de ser NF) e inflaria a contagem de linhas.
-    """
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    w.writerow(CABECALHO_CSV)
-    for l in relatorio.linhas:
-        w.writerow([l.nf or "", l.pedido or "", l.cliente_codigo or "", l.cliente_nome or "",
-                    l.emitido_em.isoformat() if l.emitido_em else "", l.faturado, l.paletizado,
-                    l.entregue, l.recusado, str(l.valor),
-                    str(l.valor_original) if l.valor_original is not None else "",
-                    l.status.value if l.status else "", l.grupo or "", l.quantidade_nfs])
-    t = relatorio.totais
-    buf.write("\n")
-    buf.write(f"# TOTAIS: quantidade_nfs={t.quantidade_nfs}; valor_total={t.valor_total}; "
-              f"entregues={t.entregues}; recusados={t.recusados}; canceladas={t.canceladas}; "
-              f"faturado_total={t.faturado_total}; paletizado_total={t.paletizado_total}\n")
-    return Response(content=buf.getvalue(), media_type="text/csv",
-                    headers={"Content-Disposition": 'attachment; filename="relatorio-faturamento.csv"'})
-
-
-@router.get("/faturamento", response_model=RelatorioFaturamentoResponse)
+@router.get("/faturamento", response_model=RelatorioFaturamentoResponse,
+            dependencies=[Depends(require_permission("pedidos:ver"))])
 def relatorio_faturamento(de: date | None = None, ate: date | None = None,
                           cliente_codigo: str | None = None,
                           status: FaturamentoStatus | None = None,
                           agrupar: Literal["nf", "cliente", "dia"] = Query("nf"),
-                          formato: Literal["json", "csv"] = Query("json"),
+                          formato: Formato = Query("json"),
                           db: Session = Depends(get_db)):
     """Relatório de faturamento por período, com filtros e totais.
 
@@ -73,7 +57,68 @@ def relatorio_faturamento(de: date | None = None, ate: date | None = None,
     de cada cliente e `dia` soma as de cada dia. `formato=csv` devolve o
     mesmo conteúdo em CSV para abrir na planilha.
     """
-    relatorio = RelatorioFaturamentoService(db).gerar(de, ate, cliente_codigo, status, agrupar)
-    if formato == "csv":
-        return _csv(relatorio)
-    return relatorio
+    r = RelatorioFaturamentoService(db).gerar(de, ate, cliente_codigo, status, agrupar)
+    if formato == "json":
+        return r
+    t = r.totais
+    return csv_response(
+        "relatorio-faturamento.csv", CABECALHO_CSV,
+        ([l.nf, l.pedido, l.cliente_codigo, l.cliente_nome, l.emitido_em, l.faturado, l.paletizado, l.entregue,
+          l.recusado, l.valor, l.valor_original, l.status, l.grupo, l.quantidade_nfs] for l in r.linhas),
+        [f"TOTAIS: quantidade_nfs={t.quantidade_nfs}; valor_total={t.valor_total}; entregues={t.entregues}; "
+         f"recusados={t.recusados}; canceladas={t.canceladas}; faturado_total={t.faturado_total}; "
+         f"paletizado_total={t.paletizado_total}"],
+    )
+
+
+@router.get("/entregas", response_model=RelatorioEntregas, dependencies=[Depends(require_permission("despacho:ver"))])
+def relatorio_entregas(de: date | None = None, ate: date | None = None, formato: Formato = Query("json"),
+                       db: Session = Depends(get_db)):
+    """Por entregador: carregados, entregues, recusados, unidades, tempo médio de rota e taxa de recusa.
+    Sem `de`/`ate`: últimos 30 dias."""
+    r = RelatorioOperacaoService(db).entregas(de, ate)
+    if formato == "json":
+        return r
+    return csv_response(
+        f"relatorio-entregas-{r.de}-a-{r.ate}.csv",
+        ["entregador_codigo", "entregador_nome", "carregados", "entregues", "recusados", "unidades_entregues",
+         "tempo_medio_horas", "taxa_recusa"],
+        ([l.entregador_codigo, l.entregador_nome, l.carregados, l.entregues, l.recusados, l.unidades_entregues,
+          l.tempo_medio_horas, l.taxa_recusa] for l in r.linhas),
+        [f"PERIODO: {r.de} a {r.ate}",
+         f"TOTAIS: entregues={r.total_entregues}; recusados={r.total_recusados}; unidades_entregues={r.unidades_entregues}"],
+    )
+
+
+@router.get("/produtividade", response_model=RelatorioProdutividade,
+            dependencies=[Depends(require_permission("relatorios:equipe"))])
+def relatorio_produtividade(de: date | None = None, ate: date | None = None, formato: Formato = Query("json"),
+                            db: Session = Depends(get_db)):
+    """Bipagens por pessoa no período, por etapa, e em quais aparelhos. Sem `de`/`ate`: últimos 30 dias."""
+    r = RelatorioOperacaoService(db).produtividade(de, ate)
+    if formato == "json":
+        return r
+    return csv_response(
+        f"relatorio-produtividade-{r.de}-a-{r.ate}.csv",
+        ["usuario_nome", "total", *[e.lower() for e in ETAPAS], "dispositivos", "primeira", "ultima"],
+        ([l.usuario_nome, l.total, *[l.por_status.get(e, 0) for e in ETAPAS], " | ".join(l.dispositivos),
+          l.primeira, l.ultima] for l in r.linhas),
+        [f"PERIODO: {r.de} a {r.ate}", f"TOTAIS: bipagens={r.total_bipagens}"],
+    )
+
+
+@router.get("/paletes-parados", response_model=RelatorioParados,
+            dependencies=[Depends(require_permission("paletes:ver"))])
+def relatorio_parados(horas: int = Query(24, ge=1, le=24 * 90), limite: int = Query(200, ge=1, le=1000),
+                      formato: Formato = Query("json"), db: Session = Depends(get_db)):
+    """Paletes em andamento sem movimentação há mais de `horas` (padrão 24h), do mais antigo para o mais novo."""
+    r = RelatorioOperacaoService(db).parados(horas, limite)
+    if formato == "json":
+        return r
+    return csv_response(
+        f"paletes-parados-{horas}h.csv",
+        ["codigo", "status", "pedido", "nf", "cliente", "entregador", "parado_desde", "horas_parado"],
+        ([l.codigo, l.status, l.pedido, l.nf, l.cliente, l.entregador, l.parado_desde, l.horas_parado]
+         for l in r.linhas),
+        [f"TOTAL: {r.total} palete(s) parados ha mais de {horas}h"],
+    )

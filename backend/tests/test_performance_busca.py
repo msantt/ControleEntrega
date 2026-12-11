@@ -16,8 +16,7 @@ durante um trecho e é removido logo depois (try/finally).
 
 from sqlalchemy import event
 
-from app.core.busca import padrao_busca
-from app.core.busca import escapar_like
+from app.core.busca import escapar_like, padrao_busca
 from app.core.database import SessionLocal, engine
 from app.modules.paletes.repository import PaleteRepository
 from app.modules.pedidos.repository import PedidoRepository

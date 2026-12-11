@@ -1,4 +1,4 @@
-from tests.conftest import LEITOR, PERMS_OPERADOR, mk_user, login
+from tests.conftest import LEITOR, mk_user
 
 
 def _bip(client, h, extra_headers=None, codigo="45123-9981-001"):

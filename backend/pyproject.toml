@@ -1,0 +1,34 @@
+# Configuração das ferramentas do backend (não é pacote instalável: as
+# dependências ficam em requirements*.txt, que o instalador do Windows usa).
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+    # aviso da própria Starlette sobre o TestClient; não é do nosso código
+    "ignore::DeprecationWarning:starlette.*",
+    "ignore:Using `httpx` with `starlette.testclient`",
+]
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+# E/F = erros básicos, I = imports ordenados, B = bugs comuns,
+# UP = sintaxe moderna, S = segurança (bandit), SIM = simplificações.
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+ignore = [
+    "E741",   # `l` como variável de linha de relatório é legível no contexto
+    "B008",   # Depends()/Query() no default é o padrão do FastAPI
+    "S101",   # assert é como os testes funcionam
+    "SIM108", # ternário nem sempre é mais claro
+    "UP042",  # (str, Enum) -> StrEnum muda o str() dos valores; mantido de propósito
+    "UP046",  # Generic[T] continua legível e compatível com 3.11
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106", "E702", "S311", "E402", "E501", "B018", "B023", "SIM117"]  # conftest configura o ambiente ANTES de importar o app  # senhas de teste fixas, `;` em fixtures curtas
+"app/scripts/*" = ["S105", "E501"]
+"app/modules/auth/schemas.py" = ["S105"]  # token_type = "bearer" não é senha

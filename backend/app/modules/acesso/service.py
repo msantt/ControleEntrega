@@ -5,14 +5,24 @@ from app.core.config import get_settings
 from app.core.database import utcnow
 from app.core.exceptions import Conflict, Forbidden, NotFound
 from app.modules.acesso import guard
-from app.modules.acesso.catalogo import GRUPOS, NIVEL_ADMIN
+from app.modules.acesso.catalogo import GRUPOS
 from app.modules.acesso.models import Cargo, Setor
 from app.modules.acesso.repository import AcessoRepository
-from app.modules.acesso.schemas import (CargoIn, CargoOut, CargoUpdate, ConviteIn, ConviteOut, GrupoPermissoes,
-                                        PermissaoItem, SetorOut, UsuarioCargo, UsuarioDetalhe, UsuarioOut,
-                                        UsuarioPermissoesIn, UsuarioUpdate)
+from app.modules.acesso.schemas import (
+    CargoIn,
+    CargoOut,
+    ConviteIn,
+    ConviteOut,
+    GrupoPermissoes,
+    PermissaoItem,
+    SetorOut,
+    UsuarioCargo,
+    UsuarioDetalhe,
+    UsuarioOut,
+    UsuarioPermissoesIn,
+)
 from app.modules.auth.models import User
-from app.modules.auth.repository import TokenRepository, UserRepository
+from app.modules.auth.repository import SessaoRepository, TokenRepository, UserRepository
 from app.modules.auth.service import AuthService
 
 
@@ -33,7 +43,7 @@ def pendencias(u: User) -> list[str]:
 def usuario_out(u: User) -> UsuarioOut:
     c = u.cargo
     return UsuarioOut(
-        id=u.id, nome=u.nome, email=u.email, is_admin=u.is_admin, ativo=u.ativo,
+        id=u.id, nome=u.nome, email=u.email, is_admin=u.is_admin, ativo=u.ativo, ultimo_login_em=u.ultimo_login_em,
         status="inativo" if not u.ativo else ("pendente" if u.pendente else "ativo"),
         email_verificado_em=u.email_verificado_em, created_at=u.created_at, pendencias=pendencias(u),
         cargo=UsuarioCargo(id=c.id, nome=c.nome, setor=c.setor.nome, nivel=c.nivel) if c else None,
@@ -119,7 +129,7 @@ class AcessoService:
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict("Setor tem cargos vinculados; mova ou exclua os cargos antes (ou desative o setor)")
+            raise Conflict("Setor tem cargos vinculados; mova ou exclua os cargos antes (ou desative o setor)") from None
 
     # ================= cargos =================
     def _cargo_out(self, c: Cargo, perms: dict, qtd: dict) -> CargoOut:
@@ -145,7 +155,7 @@ class AcessoService:
             self.db.flush()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict("Já existe esse cargo nesse setor")
+            raise Conflict("Já existe esse cargo nesse setor") from None
         self.repo.registrar(ator, "cargo_criado", c.nome, f"nível {c.nivel}")
         self.db.commit()
         self.db.refresh(c)
@@ -166,7 +176,7 @@ class AcessoService:
             self.db.flush()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict("Já existe esse cargo nesse setor")
+            raise Conflict("Já existe esse cargo nesse setor") from None
         self.repo.registrar(ator, "cargo_alterado", c.nome, str(data))
         self.db.commit()
         self.db.refresh(c)
@@ -194,7 +204,7 @@ class AcessoService:
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict("Há usuários com esse cargo; troque o cargo deles antes (ou desative o cargo)")
+            raise Conflict("Há usuários com esse cargo; troque o cargo deles antes (ou desative o cargo)") from None
 
     # ================= usuários =================
     def usuario(self, id_: int) -> User:
@@ -281,6 +291,11 @@ class AcessoService:
             if not data["ativo"] and u.id == ator.id:
                 raise Conflict("Você não pode desativar a si mesmo")
             u.ativo = data["ativo"]
+            if not u.ativo:
+                # Desativar já barrava na próxima requisição (deps confere
+                # `ativo`); revogar as sessões deixa isso explícito na tela
+                # de sessões e não depende de ninguém lembrar dessa regra.
+                SessaoRepository(self.db).revogar_do_usuario(u.id, utcnow())
             mudancas.append(f"ativo={u.ativo}")
         if data.get("is_admin") is not None and data["is_admin"] != u.is_admin:
             if not ator.is_admin:
@@ -305,6 +320,17 @@ class AcessoService:
         self.repo.registrar(ator, "usuario_permissoes", u.email, f"liberadas={sorted(conc)} negadas={sorted(neg)}")
         self.db.commit()
         return self.detalhe(u.id)
+
+    def encerrar_sessoes(self, ator: User, id_: int) -> int:
+        """Derruba todos os logins de um usuário (ex.: celular perdido, PC
+        compartilhado esquecido logado). Mesmas regras de alvo das outras
+        ações: ninguém mexe em quem é de nível acima nem em admin."""
+        u = self.usuario(id_)
+        self._checar_alvo(ator, u)
+        n = SessaoRepository(self.db).revogar_do_usuario(u.id, utcnow())
+        self.repo.registrar(ator, "sessoes_encerradas", u.email, f"{n} sessão(ões)")
+        self.db.commit()
+        return n
 
     def auditoria(self, limit: int):
         return self.repo.auditoria(limit)

@@ -1,14 +1,13 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, joinedload, lazyload, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.tempo import FUSO, hoje_local
 from app.modules.clientes.models import Cliente
 from app.modules.faturamentos.models import Faturamento
 from app.modules.paletes.models import Palete, PaleteEvento, PaleteStatus
 from app.modules.pedidos.models import Pedido
-
-BRT = timezone(timedelta(hours=-3))
 
 
 class DespachoRepository:
@@ -54,9 +53,9 @@ class DespachoRepository:
         return {s.value: n for s, n in rows}
 
     def serie_diaria(self, dias: int) -> list[dict]:
-        hoje = datetime.now(BRT).date()
+        hoje = hoje_local()
         inicio = hoje - timedelta(days=dias - 1)
-        dia = func.date(func.timezone("America/Sao_Paulo", PaleteEvento.criado_em))
+        dia = func.date(func.timezone(FUSO, PaleteEvento.criado_em))
         rows = self.db.execute(
             select(dia, PaleteEvento.para_status, func.count())
             .where(PaleteEvento.para_status.in_(["ENTREGUE", "RECUSADO"]), dia >= inicio)

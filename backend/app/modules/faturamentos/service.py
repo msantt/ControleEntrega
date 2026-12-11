@@ -53,7 +53,7 @@ class FaturamentoService:
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict(f"Já existe a NF {data.numero_nf}")
+            raise Conflict(f"Já existe a NF {data.numero_nf}") from None
         return fat
 
     def cancelar(self, nf: str, motivo: str) -> Faturamento:
@@ -105,4 +105,4 @@ class FaturamentoService:
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict("NF já tem paletes gerados e não pode ser excluída")
+            raise Conflict("NF já tem paletes gerados e não pode ser excluída") from None

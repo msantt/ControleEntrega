@@ -52,7 +52,8 @@ class AcessoRepository:
 
     def perms_por_cargo(self) -> dict[int, list[str]]:
         out: dict[int, list[str]] = {}
-        for cid, p in self.db.execute(select(CargoPermissao.cargo_id, CargoPermissao.permissao).order_by(CargoPermissao.permissao)):
+        stmt = select(CargoPermissao.cargo_id, CargoPermissao.permissao).order_by(CargoPermissao.permissao)
+        for cid, p in self.db.execute(stmt):
             out.setdefault(cid, []).append(p)
         return out
 

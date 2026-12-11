@@ -8,3 +8,4 @@ pydantic-settings>=2.3
 bcrypt>=4.1
 PyJWT>=2.8
 python-multipart>=0.0.9
+tzdata>=2024.1          # fuso America/Sao_Paulo no Windows (que não traz a base de fusos do sistema)

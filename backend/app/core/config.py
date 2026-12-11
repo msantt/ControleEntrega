@@ -1,13 +1,29 @@
-"""Configuração central. Tudo vem de variável de ambiente / arquivo .env."""
+"""Configuração central. Tudo vem de variável de ambiente / arquivo .env.
+
+Regra de ouro: segredo (senha do banco, SECRET_KEY, senha SMTP) NUNCA fica
+no código nem no git — só no `.env` de cada instalação. O `.env.example`
+mostra o formato; o instalador gera o `.env` com uma SECRET_KEY aleatória.
+"""
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/ (pasta onde ficam o .env, o alembic.ini e a pasta app/)
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+# Valores de exemplo que já estiveram no .env.example: se alguém copiou e
+# não trocou, a chave que assina os tokens é PÚBLICA (está no GitHub) e
+# qualquer um forjaria um login. Por isso recusamos subir com elas.
+_CHAVES_DE_EXEMPLO = {"troque-por-um-valor-longo-e-aleatorio", "changeme", "secret", "troque"}
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # O .env é procurado na pasta do backend (e não na pasta de onde o
+    # comando foi rodado): o launcher/instalador pode chamar de qualquer lugar.
+    model_config = SettingsConfigDict(env_file=(".env", BACKEND_DIR / ".env"), extra="ignore")
 
     DATABASE_URL: str
     SECRET_KEY: str
@@ -36,6 +52,26 @@ class Settings(BaseSettings):
 
     INVITE_EXPIRE_HOURS: int = 48
     RESET_EXPIRE_MINUTES: int = 60
+
+    # Servir o front (frontend/dist) pelo próprio backend: 1 processo, 1 porta.
+    # É o que permite instalar o app nos outros PCs apontando só para
+    # http://SERVIDOR:8000. Vazio = procura ../frontend/dist automaticamente.
+    FRONTEND_DIST: str | None = None
+    SERVIR_FRONTEND: bool = True
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def _chave_forte(cls, v: str) -> str:
+        if v.strip().lower() in _CHAVES_DE_EXEMPLO or len(v) < 32:
+            raise ValueError(
+                "SECRET_KEY fraca ou de exemplo. Gere uma com: "
+                'python -c "import secrets;print(secrets.token_urlsafe(48))" e coloque no backend/.env'
+            )
+        return v
+
+    @property
+    def frontend_dist_path(self) -> Path:
+        return Path(self.FRONTEND_DIST) if self.FRONTEND_DIST else BACKEND_DIR.parent / "frontend" / "dist"
 
     @model_validator(mode="after")
     def _smtp_completo(self):

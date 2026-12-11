@@ -44,7 +44,7 @@ class DispositivoService:
             self.db.flush()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict(f"Já existe um dispositivo chamado '{nome.strip()}'")
+            raise Conflict(f"Já existe um dispositivo chamado '{nome.strip()}'") from None
         self.audit.registrar(ator, "dispositivo_criado", d.nome)
         self.db.commit()
         return d, raw
@@ -60,7 +60,7 @@ class DispositivoService:
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict("Já existe um dispositivo com esse nome")
+            raise Conflict("Já existe um dispositivo com esse nome") from None
         return d
 
     def novo_token(self, id: int, ator: User) -> tuple[Dispositivo, str]:

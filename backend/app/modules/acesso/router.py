@@ -5,9 +5,23 @@ from app.core.database import get_db
 from app.core.deps import require_any, require_permission
 from app.core.schemas import Message, Page
 from app.modules.acesso import service as svc_mod
-from app.modules.acesso.schemas import (AuditoriaOut, CargoIn, CargoOut, CargoPermissoesIn, CargoUpdate, ConviteIn,
-                                        ConviteOut, GrupoPermissoes, SetorIn, SetorOut, SetorUpdate, UsuarioDetalhe,
-                                        UsuarioOut, UsuarioPermissoesIn, UsuarioUpdate)
+from app.modules.acesso.schemas import (
+    AuditoriaOut,
+    CargoIn,
+    CargoOut,
+    CargoPermissoesIn,
+    CargoUpdate,
+    ConviteIn,
+    ConviteOut,
+    GrupoPermissoes,
+    SetorIn,
+    SetorOut,
+    SetorUpdate,
+    UsuarioDetalhe,
+    UsuarioOut,
+    UsuarioPermissoesIn,
+    UsuarioUpdate,
+)
 from app.modules.acesso.service import AcessoService
 from app.modules.auth.models import User
 
@@ -102,10 +116,18 @@ def atualizar_usuario(id: int, data: UsuarioUpdate, ator: User = Depends(gerir_u
 
 
 @router.put("/usuarios/{id}/permissoes", response_model=UsuarioDetalhe)
-def permissoes_do_usuario(id: int, data: UsuarioPermissoesIn, ator: User = Depends(gerir_usuarios), db: Session = Depends(get_db)):
+def permissoes_do_usuario(id: int, data: UsuarioPermissoesIn, ator: User = Depends(gerir_usuarios),
+                          db: Session = Depends(get_db)):
     return AcessoService(db).definir_permissoes_usuario(ator, id, data)
 
 
 @router.post("/usuarios/{id}/reenviar-convite", response_model=ConviteOut)
 def reenviar_convite(id: int, ator: User = Depends(gerir_usuarios), db: Session = Depends(get_db)):
     return AcessoService(db).reenviar_convite(ator, id)
+
+
+@router.post("/usuarios/{id}/encerrar-sessoes", response_model=Message)
+def encerrar_sessoes(id: int, ator: User = Depends(gerir_usuarios), db: Session = Depends(get_db)):
+    """Desloga o usuário de TODOS os PCs na hora (não muda senha nem permissões)."""
+    n = AcessoService(db).encerrar_sessoes(ator, id)
+    return Message(message=f"{n} sessão(ões) encerrada(s)")

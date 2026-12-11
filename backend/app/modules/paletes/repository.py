@@ -1,5 +1,5 @@
 from sqlalchemy import func, select
-from sqlalchemy.orm import joinedload, lazyload, selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.busca import ESCAPE, padrao_busca
 from app.core.repository import BaseRepository

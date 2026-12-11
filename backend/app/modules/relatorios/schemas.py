@@ -7,7 +7,7 @@ somas; os campos que não fazem sentido no agregado ficam None, e `grupo`
 diz o que a linha representa (o código do cliente, a data, ou o nº da NF).
 """
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict
@@ -80,3 +80,69 @@ class RelatorioFaturamentoResponse(BaseModel):
     formato: str = "json"
     linhas: list[RelatorioFaturamentoLinha]
     totais: RelatorioFaturamentoTotais
+
+
+# ======================================================================
+# Relatórios de operação (entregas, produtividade, paletes parados)
+# ======================================================================
+
+class EntregaPorEntregador(BaseModel):
+    """Desempenho de um entregador no período (contagem de EVENTOS no período).
+
+    `tempo_medio_horas`: média, por palete entregue, do tempo entre a saída
+    (EM_TRANSITO) e a entrega (ENTREGUE). Mede a rota, não a fila da fábrica.
+    `taxa_recusa`: recusados / (entregues + recusados), de 0 a 1.
+    """
+    entregador_codigo: str | None
+    entregador_nome: str
+    carregados: int = 0
+    entregues: int = 0
+    recusados: int = 0
+    unidades_entregues: int = 0
+    tempo_medio_horas: float | None = None
+    taxa_recusa: float | None = None
+
+
+class RelatorioEntregas(BaseModel):
+    de: date
+    ate: date
+    linhas: list[EntregaPorEntregador]
+    total_entregues: int
+    total_recusados: int
+    unidades_entregues: int
+
+
+class ProdutividadeUsuario(BaseModel):
+    """Bipagens de UMA pessoa no período, por tipo de leitura."""
+    usuario_id: int | None
+    usuario_nome: str
+    total: int
+    por_status: dict[str, int]
+    dispositivos: list[str]
+    primeira: datetime | None
+    ultima: datetime | None
+
+
+class RelatorioProdutividade(BaseModel):
+    de: date
+    ate: date
+    linhas: list[ProdutividadeUsuario]
+    total_bipagens: int
+
+
+class PaleteParado(BaseModel):
+    codigo: str
+    status: str
+    pedido: str
+    nf: str
+    cliente: str
+    entregador: str | None
+    parado_desde: datetime
+    horas_parado: float
+
+
+class RelatorioParados(BaseModel):
+    horas_minimas: int
+    total: int
+    por_status: dict[str, int]
+    linhas: list[PaleteParado]

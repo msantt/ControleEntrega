@@ -7,6 +7,7 @@ Limite: funciona com 1 processo. Para N workers, trocar por Postgres
 LISTEN/NOTIFY ou Redis pub/sub mantendo a mesma interface (publish/subscribe).
 """
 import asyncio
+import contextlib
 
 
 class EventHub:
@@ -33,10 +34,10 @@ class EventHub:
 
     @staticmethod
     def _put(q: asyncio.Queue, event: dict) -> None:
-        try:
+        # Cliente lento (fila cheia): descarta o evento. Ao reconectar, o front
+        # recarrega tudo pelo REST, então nada se perde de verdade.
+        with contextlib.suppress(asyncio.QueueFull):
             q.put_nowait(event)
-        except asyncio.QueueFull:  # cliente lento: descarta, ele recarrega pelo REST
-            pass
 
 
 hub = EventHub()

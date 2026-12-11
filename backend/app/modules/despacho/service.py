@@ -3,11 +3,19 @@ from datetime import timedelta
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-
 from app.core.database import utcnow
 from app.modules.despacho.repository import DespachoRepository
-from app.modules.despacho.schemas import (CardPalete, ClienteGeo, Coluna, EventoFeed, GeoDespacho, MapaDespacho, PontoFabrica,
-                                                    PontoSerie, ResumoDespacho)
+from app.modules.despacho.schemas import (
+    CardPalete,
+    ClienteGeo,
+    Coluna,
+    EventoFeed,
+    GeoDespacho,
+    MapaDespacho,
+    PontoFabrica,
+    PontoSerie,
+    ResumoDespacho,
+)
 from app.modules.paletes.models import PaleteStatus
 
 # ordem do "fluxo" na tela, da esquerda (fábrica) para a direita (cliente/retorno)

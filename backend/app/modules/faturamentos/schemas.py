@@ -1,10 +1,9 @@
 from datetime import date
 from decimal import Decimal
 
-from app.core.tipos import Dinheiro
-
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.tipos import Dinheiro
 from app.modules.faturamentos.models import FaturamentoStatus
 from app.modules.pedidos.domain import NUMERO_RE
 
