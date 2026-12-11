@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conselho de IAs</title>
+<style>
+  :root { --bg:#0d1117; --painel:#161b22; --borda:#30363d; --texto:#e6edf3; --fraco:#8b949e;
+          --acento:#58a6ff; --ok:#3fb950; --aviso:#d29922; --erro:#f85149; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--texto);
+         display:grid; grid-template-rows:auto 1fr; height:100vh; }
+  header { display:flex; gap:16px; align-items:center; flex-wrap:wrap; padding:10px 16px;
+           border-bottom:1px solid var(--borda); background:var(--painel); }
+  header h1 { font-size:17px; margin:0; }
+  select, button, textarea { font:inherit; color:var(--texto); background:var(--bg);
+           border:1px solid var(--borda); border-radius:6px; padding:6px 10px; }
+  button { cursor:pointer; } button:hover { border-color:var(--acento); }
+  button.primario { background:var(--acento); color:#000; border:none; font-weight:600; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { font-size:12px; padding:2px 8px; border-radius:99px; border:1px solid var(--borda); cursor:pointer; user-select:none; }
+  .chip.on { border-color:var(--ok); color:var(--ok); }
+  .chip.admin { border-color:var(--acento); color:var(--acento); cursor:default; }
+  .chip.off { opacity:.4; cursor:not-allowed; }
+  main { display:grid; grid-template-columns: 1.2fr 1fr; min-height:0; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } #bastidores { display:none; } }
+  section { display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--borda); }
+  section h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--fraco);
+               margin:0; padding:10px 16px; border-bottom:1px solid var(--borda); }
+  .rolagem { overflow-y:auto; padding:16px; flex:1; }
+  .msg { margin:0 0 14px; padding:10px 14px; border-radius:10px; white-space:pre-wrap; max-width:90%; }
+  .msg.voce { background:#1f6feb33; margin-left:auto; }
+  .msg.admin { background:var(--painel); border:1px solid var(--borda); }
+  .msg .quem { font-size:12px; color:var(--fraco); display:block; margin-bottom:4px; }
+  form { display:flex; gap:8px; padding:12px 16px; border-top:1px solid var(--borda); }
+  textarea { flex:1; resize:none; height:56px; }
+  .ev { font-size:13px; margin:0 0 8px; padding:6px 10px; border-left:3px solid var(--borda); white-space:pre-wrap; }
+  .ev.etapa { border-color:var(--acento); color:var(--acento); font-weight:600; }
+  .ev.pensando { color:var(--fraco); }
+  .ev.plugin { border-color:var(--aviso); }
+  .ev.erro { border-color:var(--erro); color:var(--erro); }
+  .ev.resposta details summary { cursor:pointer; }
+  .ev b { color:var(--ok); }
+  .vazio { color:var(--fraco); text-align:center; margin-top:20vh; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏛️ Conselho de IAs</h1>
+  <label>Administradora <select id="admin"></select></label>
+  <label>Modo <select id="modo">
+    <option value="conselho">Convocar conselho</option>
+    <option value="direto">Só a administradora</option>
+  </select></label>
+  <div class="chips" id="membros" title="Clique para tirar/colocar um conselheiro desta pergunta"></div>
+  <button id="limpar" style="margin-left:auto">Nova conversa</button>
+</header>
+<main>
+  <section>
+    <h2>Conversa com a administradora</h2>
+    <div class="rolagem" id="chat"><p class="vazio" id="vazio">Pergunte algo. A administradora vai reunir o conselho.</p></div>
+    <form id="form">
+      <textarea id="texto" placeholder="Enter envia, Shift+Enter quebra linha"></textarea>
+      <button class="primario" id="enviar">Enviar</button>
+    </form>
+  </section>
+  <section id="bastidores">
+    <h2>Bastidores da reunião (ao vivo)</h2>
+    <div class="rolagem" id="log"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let status = null, desligados = new Set(), ocupado = false;
+
+function el(tag, cls, texto) { const e = document.createElement(tag); if (cls) e.className = cls; if (texto != null) e.textContent = texto; return e; }
+
+async function carregar() {
+  status = await (await fetch('/api/status')).json();
+  const sel = $('admin'); sel.innerHTML = '';
+  for (const m of status.ativos) sel.append(new Option(`${m.nome} (${m.modelo})`, m.nome, false, m.nome === status.administradora));
+  const box = $('membros'); box.innerHTML = '';
+  for (const m of status.ativos) {
+    const c = el('span', 'chip', m.nome); c.title = m.persona;
+    if (m.nome === status.administradora) c.classList.add('admin');
+    else { c.classList.toggle('on', !desligados.has(m.nome));
+           c.onclick = () => { desligados.has(m.nome) ? desligados.delete(m.nome) : desligados.add(m.nome); carregar(); }; }
+    box.append(c);
+  }
+  for (const m of status.inativos) { const c = el('span', 'chip off', m.nome); c.title = `inativa: falta ${m.falta} no .env`; box.append(c); }
+}
+
+$('admin').onchange = async e => { await fetch('/api/admin/' + e.target.value, {method:'POST'}); carregar(); };
+$('limpar').onclick = async () => { await fetch('/api/limpar', {method:'POST'}); $('chat').innerHTML = ''; $('log').innerHTML = ''; };
+
+function balao(quem, texto, cls) {
+  $('vazio')?.remove();
+  const d = el('div', 'msg ' + cls); d.append(el('span', 'quem', quem), document.createTextNode(texto));
+  $('chat').append(d); $('chat').scrollTop = 1e9;
+}
+
+function log(e) {
+  const d = el('div', 'ev ' + e.tipo);
+  if (e.tipo === 'etapa') d.textContent = '▶ ' + e.texto;
+  else if (e.tipo === 'pensando') d.textContent = `⏳ ${e.membro} pensando…`;
+  else if (e.tipo === 'plugin') d.textContent = `🔌 ${e.membro} usou ${e.plugin}(${e.argumento})\n→ ${e.resultado}`;
+  else if (e.tipo === 'erro') d.textContent = `✖ ${e.membro}: ${e.texto}`;
+  else if (e.tipo === 'resposta') {
+    const det = el('details'); const s = el('summary'); s.append(el('b', null, e.membro), ` — ${e.etapa}`);
+    det.append(s, document.createTextNode(e.texto)); d.append(det);
+  } else return;
+  $('log').append(d); $('log').scrollTop = 1e9;
+}
+
+const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+ws.onmessage = m => {
+  const e = JSON.parse(m.data);
+  if (e.tipo === 'final') balao(`${e.membro} (administradora)`, e.texto, 'admin');
+  else if (e.tipo === 'fim') { ocupado = false; $('enviar').disabled = false; $('enviar').textContent = 'Enviar'; }
+  else { log(e); if (e.tipo === 'erro' && e.membro === 'sistema') balao('sistema', e.texto, 'admin'); }
+};
+
+function enviar() {
+  const texto = $('texto').value.trim();
+  if (!texto || ocupado || ws.readyState !== 1) return;
+  ocupado = true; $('enviar').disabled = true; $('enviar').textContent = 'Reunindo…';
+  balao('você', texto, 'voce'); $('texto').value = '';
+  const escolhidos = status.ativos.map(m => m.nome).filter(n => !desligados.has(n));
+  ws.send(JSON.stringify({texto, modo: $('modo').value, escolhidos}));
+}
+$('form').onsubmit = e => { e.preventDefault(); enviar(); };
+$('texto').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } };
+carregar();
+</script>
+</body>
+</html>

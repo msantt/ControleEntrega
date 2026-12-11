@@ -1,0 +1,27 @@
+{
+  "administradora": "claude",
+  "rodadas_de_debate": 1,
+  "max_chamadas_plugin": 3,
+  "membros": [
+    {"nome": "claude",    "provedor": "anthropic", "modelo": "claude-opus-5-5", "chave_env": "ANTHROPIC_API_KEY",
+     "persona": "Pensador profundo: rigor lógico, segurança e arquitetura."},
+    {"nome": "gpt",       "provedor": "openai_compat", "modelo": "gpt-5", "chave_env": "OPENAI_API_KEY",
+     "base_url": "https://api.openai.com/v1",
+     "persona": "Generalista pragmático: soluções diretas e práticas."},
+    {"nome": "gemini",    "provedor": "openai_compat", "modelo": "gemini-2.5-pro", "chave_env": "GEMINI_API_KEY",
+     "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+     "persona": "Pesquisador: amplitude de conhecimento, alternativas e dados."},
+    {"nome": "groq-llama", "provedor": "openai_compat", "modelo": "llama-3.3-70b-versatile", "chave_env": "GROQ_API_KEY",
+     "base_url": "https://api.groq.com/openai/v1",
+     "persona": "Advogado do diabo: procura falhas e riscos nas ideias."},
+    {"nome": "deepseek",  "provedor": "openai_compat", "modelo": "deepseek-chat", "chave_env": "DEEPSEEK_API_KEY",
+     "base_url": "https://api.deepseek.com/v1",
+     "persona": "Engenheiro: código, performance e custo."},
+    {"nome": "openrouter", "provedor": "openai_compat", "modelo": "mistralai/mistral-large", "chave_env": "OPENROUTER_API_KEY",
+     "base_url": "https://openrouter.ai/api/v1",
+     "persona": "Criativo: ideias fora da caixa."},
+    {"nome": "ollama",    "provedor": "openai_compat", "modelo": "llama3.1", "chave_env": "OLLAMA_BASE_URL",
+     "base_url_env": "OLLAMA_BASE_URL", "local": true,
+     "persona": "IA local e privada: visão independente da nuvem."}
+  ]
+}
