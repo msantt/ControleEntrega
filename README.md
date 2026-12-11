@@ -1,8 +1,20 @@
-# ControleEntrega v6
+# ControleEntrega v6.1
 
 Expedição com rastreio por **palete**: `Pedido → Faturamento (NF) → Palete (QR) → Despacho em tempo real`.
 
 > Por [@msantt](https://github.com/msantt)
+
+**Instalar no Windows (servidor + outros PCs):** veja [`INSTALACAO.md`](INSTALACAO.md) — é duplo clique em `instalador\Instalar-Servidor.bat`.
+O que mudou em cada versão: [`CHANGELOG.md`](CHANGELOG.md).
+
+## Novidades da 6.1
+
+- **Cada login é um usuário de verdade, em cada PC**: menu do usuário (avatar) com *Meu perfil*; cada login abre uma **sessão** com nome do PC/navegador. Em *Meu perfil → Sessões* você vê onde está logado e encerra um PC (ou todos os outros) na hora. Sair é sair de verdade (o token morre no servidor).
+- **Preferências que seguem a pessoa** (tema claro/escuro, densidade, página inicial, itens por página, período do dashboard, bipe de alerta): salvas no servidor, valem em qualquer PC.
+- **Minha atividade**: bipagens por dia/status e últimas ações da própria pessoa.
+- **Relatórios** (menu *Relatórios*): Faturamento, Entregas por entregador, Paletes parados e Produtividade da equipe — todos com exportação **CSV** (abre no Excel com acento certo).
+- **Instalável**: o backend serve a tela (1 processo, 1 porta), o launcher aplica migrations sozinho, instaladores para o servidor e para os PCs clientes, e PWA (*Instalar app* no Edge/Chrome).
+- **Robustez**: cabeçalhos de segurança + `X-Request-ID` (aparece nas mensagens de erro para achar no log), `/health` checa o banco, `SECRET_KEY` fraca é recusada, CI no GitHub (testes + lint + build).
 
 ## O que mudou da v2
 
@@ -69,6 +81,10 @@ frontend/src/
 
 ## Rodando
 
+**No Windows, para usar:** [`INSTALACAO.md`](INSTALACAO.md) (instalador faz tudo abaixo sozinho).
+
+**Para desenvolver:**
+
 **Banco**
 ```bash
 docker compose up -d        # ou use um Postgres local e ajuste o DATABASE_URL
@@ -79,22 +95,22 @@ docker compose up -d        # ou use um Postgres local e ajuste o DATABASE_URL
 cd backend
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-cp .env.example .env        # edite SECRET_KEY, ADMIN_EMAIL e ADMIN_PASSWORD
+python -m app.scripts.configurar      # gera o .env (SECRET_KEY aleatória, banco, admin) — ou copie .env.example
 alembic upgrade head
 python -m app.scripts.seed --demo     # admin + dados de exemplo (pedido 45123 / NF 9981)
 uvicorn app.main:app --reload         # docs em http://localhost:8000/docs
 pytest                                # usa o banco controle_test no MESMO usuário/senha do seu DATABASE_URL (crie: CREATE DATABASE controle_test)
+ruff check .                          # lint (config em pyproject.toml)
 ```
 **Frontend**
 ```bash
 cd frontend
 cp .env.example .env
-npm install && npm run dev            # http://localhost:5173
+npm install && npm run dev            # http://localhost:5173 (hot reload, fala com a API na 8000)
+npm run build                         # gera frontend/dist, que o backend serve em http://localhost:8000
 ```
 
-### Launcher sem janelas de cmd (Windows, PC da empresa)
-
-No PC da empresa, em vez do `iniciar.ps1` (que abre janelas de cmd e ainda usa o `uvicorn app:app` legado), use o launcher: duplo clique no atalho `ControleEntrega` da Área de Trabalho (criado uma vez com `Criar-Atalho-Desktop.ps1`). Ele sobe o backend v6 (`app.main:app`, `127.0.0.1:8000`) e o frontend (`npm run preview`, porta 5173) com `pythonw.exe`, sem nenhuma janela, e abre o navegador em `http://localhost:5173`. Logs em `logs/`; para parar, `Parar-ControleEntrega.ps1`. Detalhes e pré-requisitos em [`LAUNCHER.md`](LAUNCHER.md).
+Em produção não existe "servidor do front": o FastAPI entrega o `frontend/dist` para quem pede HTML e a API para quem pede JSON (`app/core/web.py`). Mesma origem = sem CORS, e os outros PCs só precisam de `http://SERVIDOR:8000`.
 
 ## Painéis
 | Painel | Para quem | Conteúdo |
@@ -117,13 +133,29 @@ Em **Operação → Despacho → aba Mapa**: um círculo por cliente, colorido p
 - Perdeu o aparelho? **Bloquear** ou **Novo token** vale na hora. Contrato da API para o app: [`docs/app-android.md`](docs/app-android.md).
 - Limite honesto: o token fica no aparelho; quem extrair o token e tiver login de operador consegue bipar de fora. Por isso: HTTPS, bloqueio rápido e nível 3+ para gerenciar aparelhos.
 
+## Login, sessões e preferências (cada usuário com o seu "save")
+- **Sessão por PC**: cada login grava uma linha em `sessoes` (PC/navegador, IP, último uso). O token JWT carrega o `jti` da sessão; a cada requisição o backend confere se ela ainda está ativa. Por isso *Sair*, *Encerrar sessão* e *Sair de todos os outros* valem **na hora**. Trocar a senha encerra as outras sessões; redefinir pelo link ou desativar o usuário encerra todas. O admin também pode *Encerrar sessões* de alguém em *Administração → Usuários* (fica na Auditoria).
+- **Nome do PC**: em *Meu perfil → Este computador* dá para chamar o PC de "Balcão 2"; o nome vai junto no próximo login e aparece na lista de sessões.
+- **Preferências**: coluna `users.preferencias` (JSONB). O Pydantic valida (`auth/schemas.py → Preferencias`), campos desconhecidos são recusados e valores ausentes caem no padrão — preferência nova não quebra usuário antigo. Endpoints: `GET/PATCH /auth/me/preferencias`.
+- **Atividade**: `GET /auth/me/atividade?dias=30`.
+
+## Relatórios
+Menu **Relatórios** (ou `/relatorios/*` na API). Todos aceitam `de`/`ate` (padrão: últimos 30 dias, máx. 366) e `formato=csv`.
+
+| Relatório | Endpoint | Permissão |
+|---|---|---|
+| Faturamento por NF / cliente / dia | `/relatorios/faturamento` | `pedidos:ver` |
+| Entregas por entregador (entregue, recusado, taxa, tempo médio) | `/relatorios/entregas` | `despacho:ver` |
+| Paletes parados há mais de N horas | `/relatorios/paletes-parados?horas=24` | `paletes:ver` |
+| Produtividade (bipagens por pessoa/etapa) | `/relatorios/produtividade` | `relatorios:equipe` (nível 3) |
+
 ## Dados do usuário
 O admin edita nome, **email (é o login)**, cargo, situação e permissões na Administração. Trocar o email: links pendentes enviados ao email antigo morrem na hora; se a conta ainda não foi ativada, o convite é reenviado ao novo email; se já estava ativa, o login passa a ser o novo email (mesma senha) e fica na Auditoria.
 Nome precisa de nome + sobrenome (só letras), email é validado e normalizado (minúsculas), cargo é obrigatório para quem não é admin. Usuários com dado faltando aparecem com ⚠️ na lista (ex.: sem cargo, ou email provisório `@controle.local` vindo da migração).
 
 ## Acesso por responsabilidade
 **Modelo:** `Setor → Cargo (com nível 1–4) → permissões padrão` + **exceções por pessoa** (Herdar / Liberar / Negar; negar sempre vence). Admin tem tudo.
-A lista de permissões (24, em 5 grupos) fica no código (`modules/acesso/catalogo.py`); o banco guarda só *quem tem qual*.
+A lista de permissões (26, em 6 grupos) fica no código (`modules/acesso/catalogo.py`); o banco guarda só *quem tem qual*.
 Ações perigosas exigem **nível mínimo** além da permissão (ex.: excluir pedido/NF e cancelar palete = nível 3; gerenciar usuários = 3; gerenciar cargos = 4).
 
 **Fluxo de entrada**
@@ -146,9 +178,9 @@ Ações perigosas exigem **nível mínimo** além da permissão (ex.: excluir pe
 **Migração 0002 (quem já tinha a v3):** `username` vira `username@controle.local`; admins continuam admins; **operador/entregador ficam sem cargo** (sem permissões) até você atribuir um.
 
 ## Limites conhecidos (honestidade)
-- Bloqueio de login e hub de tempo real são em memória (1 processo). Trocar a senha **não** derruba tokens já emitidos (expiram em `ACCESS_TOKEN_EXPIRE_MINUTES`); desativar o usuário derruba na hora.
+- Bloqueio de login e hub de tempo real são em memória (1 processo). (Resolvido na 6.1: trocar a senha agora derruba as outras sessões na hora.)
 - O bloqueio por email continua existindo: alguém pode travar UMA conta por 15 min errando a senha 5 vezes de propósito. O limite por IP (20 falhas/15 min) não impede isso, mas impede varrer muitas contas e muitos resets do mesmo lugar — e em produção os limiters devem ir para Redis, com a mesma interface.
 - Tempo real usa um hub **em memória**: funciona com 1 processo. Para vários workers, trocar por Postgres `LISTEN/NOTIFY` ou Redis (a interface `publish/subscribe` já isola isso).
+- Sem HTTPS embutido: na rede interna funciona em HTTP; para expor fora da empresa, ponha um proxy (Caddy/Nginx/IIS) com certificado na frente.
 - O app Android **não está incluído**: só o contrato da API (`docs/app-android.md`).
-- Não existe mapa geográfico ainda (o "mapa" é o quadro por etapas). Próximo passo natural: lat/lng no cliente + Leaflet.
 - Não há migração de dados do Mongo (o zip não tinha dados). Se tiver, dá para escrever um script `mongo → postgres`.

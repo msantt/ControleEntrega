@@ -1,8 +1,13 @@
-# Parar-ControleEntrega.ps1 - para backend (8000) e frontend (5173)
-# Colocar na RAIZ do repo. Sem console visivel, nao ha janela para fechar:
-# e este script que encerra o app.
-# NOTA: arquivo em ASCII puro de proposito. O PowerShell 5.1 le .ps1 sem BOM
-# como ANSI/Windows-1252, e acentos em UTF-8 quebravam o parser.
+# Parar-ControleEntrega.ps1 - encerra o servidor do ControleEntrega.
+# Sem console visivel nao ha janela para fechar: e este script que encerra.
+# Le a porta do backend\.env (PORT, padrao 8000). A 5173 e o Vite de
+# desenvolvimento (npm run dev), encerrado tambem por conveniencia.
+# NOTA: ASCII puro de proposito (PowerShell 5.1 le .ps1 sem BOM como ANSI).
+$porta = 8000
+$env = Join-Path $PSScriptRoot "backend\.env"
+if (Test-Path $env) {
+    foreach ($l in Get-Content $env) { if ($l -match "^\s*PORT\s*=\s*(\d+)") { $porta = [int]$Matches[1] } }
+}
 function Stop-PortProcess {
     param([int]$Port)
     $conns = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
@@ -11,6 +16,6 @@ function Stop-PortProcess {
         Write-Host "Encerrado processo na porta $Port (PID $($c.OwningProcess))"
     }
 }
-Stop-PortProcess -Port 8000
+Stop-PortProcess -Port $porta
 Stop-PortProcess -Port 5173
 Write-Host "ControleEntrega parado."
