@@ -16,6 +16,7 @@ on:
       - "Parar-ControleEntrega.ps1"
       - "backend/app/scripts/**"
       - "backend/requirements.txt"
+      - "backend/logging-servidor.json"
       - ".github/workflows/instalador-windows.yml"
   workflow_dispatch:
 

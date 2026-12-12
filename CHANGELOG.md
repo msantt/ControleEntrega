@@ -14,6 +14,11 @@ Instalação em **1 clique**: antes era preciso instalar Python, Node e PostgreS
 - Workflow **Release** (`.github/workflows/release.yml`): ZIP com a tela já compilada (`frontend/dist` + marca `.versao`), sem `.env`/`.venv`/`node_modules`. Disparo por tag `vX.Y.Z` ou manual.
 - `-CompilarTela` força recompilar; pergunta "ligar com o Windows" no modo rede.
 - `tests/test_preparar_banco.py`: cria, não mexe no que funciona, pede senha, senha errada, PostgreSQL desligado.
+- Workflow **Instalador Windows**: instala do zero num Windows real (PowerShell 5.1), roda de novo, abre pelo launcher com vários processos e confere o "Parar"; testa a instalação silenciosa do PostgreSQL pelo winget. `-SemPerguntas` no instalador.
+
+### Corrigido
+- **Vários processos no Windows não subiam pelo launcher**: os processos-filho do `pythonw.exe` nascem sem stdout e o log do uvicorn morria em `sys.stdout.isatty()`, reiniciando os filhos em loop. Agora cada processo grava direto em `logs\backend.log` (`backend/logging-servidor.json`). Achado pelo teste no Windows; reproduzido e confirmado no Linux fechando stdout/stderr.
+- Serviço do PostgreSQL **desativado** não ligava pelo instalador (agora fica Automático antes de iniciar).
 
 ## [6.2.0] - 2026-12-11
 
