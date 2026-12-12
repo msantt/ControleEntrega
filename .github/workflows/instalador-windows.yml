@@ -75,6 +75,7 @@ jobs:
         run: |
           # sitecustomize.py roda no inicio de TODO processo Python (filhos inclusive, via PYTHONPATH).
           # Se o processo nasceu sem stderr (pythonw), manda stderr/stdout e o faulthandler para um arquivo por PID.
+          $ErrorActionPreference = "Continue"  # taskkill/2>$null nao pode derrubar o passo (PS 5.1)
           New-Item -ItemType Directory -Force D:\diag, D:\diag\logs, logs | Out-Null
           "Python do ambiente: " + (& backend\.venv\Scripts\python.exe -c "import sys; print(sys.version)")
           @'
