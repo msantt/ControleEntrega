@@ -17,7 +17,7 @@ Instalação em **1 clique**: antes era preciso instalar Python, Node e PostgreS
 - Workflow **Instalador Windows**: instala do zero num Windows real (PowerShell 5.1), roda de novo, abre pelo launcher com vários processos e confere o "Parar"; testa a instalação silenciosa do PostgreSQL pelo winget. `-SemPerguntas` no instalador.
 
 ### Corrigido
-- **Vários processos no Windows não subiam pelo launcher**: os processos-filho do `pythonw.exe` nascem sem stdout e o log do uvicorn morria em `sys.stdout.isatty()`, reiniciando os filhos em loop. Agora cada processo grava direto em `logs\backend.log` (`backend/logging-servidor.json`). Achado pelo teste no Windows; reproduzido e confirmado no Linux fechando stdout/stderr.
+- **Vários processos no Windows não subiam pelo launcher**: com `WORKERS` > 1, os processos-filho do `pythonw.exe` morriam em loop antes de escrever qualquer log. A caixa-preta no CI do Windows mostrou o motivo: o uvicorn repassa o número do **stdin** do pai para cada filho, que o reabre com `os.fdopen()`; sob o `pythonw` esse handle não existe no filho (`OSError: [WinError 6]`). O launcher agora sobe o servidor por `app.scripts.servidor`, que zera o stdin antes de chamar o uvicorn. E, como os filhos do `pythonw` nascem sem stdout/stderr, cada processo grava direto em `logs\backend.log` (`backend/logging-servidor.json`).
 - Serviço do PostgreSQL **desativado** não ligava pelo instalador (agora fica Automático antes de iniciar).
 - O instalador aceitava **qualquer Python 3.11+** e pegava versões novas ainda não testadas (no runner do Windows, o 3.15). Agora usa só 3.11 a 3.13, prefere o 3.12, instala o 3.12 se não houver nenhum e recria um `.venv` antigo feito com versão fora da faixa.
 

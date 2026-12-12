@@ -139,10 +139,10 @@ def main():
 
     backend_log = open(LOGS / "backend.log", "a", encoding="utf-8")  # noqa: SIM115 - fica aberto enquanto o servidor roda
     backend = subprocess.Popen(
-        # --log-config: cada processo grava direto em logs/backend.log. Sem isso, com WORKERS > 1,
-        # os processos-filho do pythonw nascem SEM stdout (None) e o log do uvicorn morre em
-        # sys.stdout.isatty() -> filhos caindo em loop (pego no teste do instalador no Windows).
-        [pythonw, "-m", "uvicorn", "app.main:app", "--host", host, "--port", port, "--proxy-headers",
+        # app.scripts.servidor = uvicorn sem stdin: com WORKERS > 1 os filhos do pythonw morriam
+        # reabrindo o stdin do pai (WinError 6). --log-config: os filhos do pythonw nascem sem
+        # stdout/stderr, entao cada processo grava direto em logs/backend.log.
+        [pythonw, "-m", "app.scripts.servidor", "app.main:app", "--host", host, "--port", port, "--proxy-headers",
          "--log-config", "logging-servidor.json",
          *(["--workers", workers] if workers != "1" else [])],
         cwd=str(BACKEND), stdout=backend_log, stderr=subprocess.STDOUT, creationflags=CREATE_NO_WINDOW,

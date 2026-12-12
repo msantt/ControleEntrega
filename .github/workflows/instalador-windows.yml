@@ -90,7 +90,7 @@ jobs:
             Remove-Item D:\diag\logs\* -ErrorAction SilentlyContinue
             "===== $exe --workers 2 ====="
             $p = Start-Process "backend\.venv\Scripts\$exe" -WorkingDirectory backend -PassThru -WindowStyle Hidden `
-              -ArgumentList "-m", "uvicorn", "app.main:app", "--port", "8010", "--workers", "2", "--log-config", "logging-servidor.json" `
+              -ArgumentList "-m", "app.scripts.servidor", "app.main:app", "--port", "8010", "--workers", "2", "--log-config", "logging-servidor.json" `
               -RedirectStandardOutput D:\diag\out.txt -RedirectStandardError D:\diag\err.txt
             Start-Sleep 25
             try { "health: " + (Invoke-RestMethod http://127.0.0.1:8010/health -TimeoutSec 3 | ConvertTo-Json -Compress) } catch { "health: sem resposta" }
@@ -114,7 +114,7 @@ jobs:
           }
           if (-not $ok) { Get-Content logs\*.log -ErrorAction SilentlyContinue; throw "launcher nao subiu o servidor" }
           $workers = (Get-Content backend\.env | Select-String "^WORKERS=(\d+)").Matches[0].Groups[1].Value
-          $py = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -match "uvicorn|multiprocessing" })
+          $py = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -match "uvicorn|app\.scripts\.servidor|multiprocessing" })
           "Servidor no ar: versao $($h.version), WORKERS=$workers, processos python do servidor: $($py.Count)"
           # login de verdade com o admin gerado
           $adm = Get-Content backend\.env | Where-Object { $_ -match "^ADMIN_(EMAIL|PASSWORD)=" }
@@ -129,7 +129,7 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File Parar-ControleEntrega.ps1
           Start-Sleep 3
           if (Get-NetTCPConnection -LocalPort $porta -State Listen -ErrorAction SilentlyContinue) { throw "porta $porta continua ocupada depois do Parar" }
-          $sobra = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -match "uvicorn|multiprocessing" })
+          $sobra = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -match "uvicorn|app\.scripts\.servidor|multiprocessing" })
           if ($sobra.Count -gt 0) { $sobra | Format-Table ProcessId, CommandLine -AutoSize; throw "sobraram $($sobra.Count) processos do servidor" }
           "Parar encerrou todos os processos."
 
