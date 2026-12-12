@@ -75,7 +75,8 @@ jobs:
         run: |
           # sitecustomize.py roda no inicio de TODO processo Python (filhos inclusive, via PYTHONPATH).
           # Se o processo nasceu sem stderr (pythonw), manda stderr/stdout e o faulthandler para um arquivo por PID.
-          New-Item -ItemType Directory -Force D:\diag, D:\diag\logs | Out-Null
+          New-Item -ItemType Directory -Force D:\diag, D:\diag\logs, logs | Out-Null
+          "Python do ambiente: " + (& backend\.venv\Scripts\python.exe -c "import sys; print(sys.version)")
           @'
           import faulthandler, os, sys
           if sys.stderr is None or sys.stdout is None:

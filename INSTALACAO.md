@@ -15,7 +15,7 @@ Cada pessoa entra com **o próprio login** em qualquer PC. Preferências (tema, 
 
 | Programa | Quando é instalado |
 |---|---|
-| Python 3.12 | se não houver Python 3.11+ (o atalho falso "python" da Microsoft Store é ignorado) |
+| Python 3.12 | se não houver Python 3.11 a 3.13 (prefere o 3.12; versões mais novas, ainda não testadas, e o atalho falso "python" da Microsoft Store são ignorados) |
 | PostgreSQL 16 | se não houver nenhum PostgreSQL no PC (serviço do Windows ou algo na porta 5432, como Docker) |
 | Node.js LTS | **só** se a tela não vier compilada (ZIP do código-fonte em vez do ZIP da Release) |
 

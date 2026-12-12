@@ -122,11 +122,14 @@ function Instalar-Winget($id, $nome, $override) {
     Atualizar-Path
 }
 function Achar-Python {
-    # Devolve o comando para chamar um Python 3.11+ de verdade, ou $null.
+    # Devolve o comando para chamar um Python suportado (3.11 a 3.13), ou $null.
+    # Preferimos o 3.12 (o que o CI testa). Versao mais nova NAO serve so por ser nova:
+    # as bibliotecas binarias (bcrypt, psycopg...) e o modo de varios processos ainda
+    # nao foram testados nela - foi exatamente o que quebrou com o 3.15.
     # "Continue" aqui dentro: no PowerShell 5.1, com "Stop", o 2>$null de um programa
     # que escreve no stderr vira excecao e derrubaria o instalador.
     $ErrorActionPreference = "Continue"
-    foreach ($cand in @(@("py", "-3"), @("python"))) {
+    foreach ($cand in @(@("py", "-3.12"), @("py", "-3.13"), @("py", "-3.11"), @("python"))) {
         $cmd = Get-Command $cand[0] -ErrorAction SilentlyContinue
         if (-not $cmd) { continue }
         # Armadilha classica: "python" na pasta WindowsApps e um atalho que so abre a
@@ -134,7 +137,9 @@ function Achar-Python {
         if ($cmd.Source -like "*\WindowsApps\*") { continue }
         $resto = @($cand | Select-Object -Skip 1)
         $v = & $cand[0] @resto -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null
-        if ($LASTEXITCODE -eq 0 -and $v -and ([version]"$v" -ge [version]"3.11")) { return , $cand }
+        if ($LASTEXITCODE -ne 0 -or -not $v) { continue }
+        $ver = [version]"$v"
+        if ($ver -ge [version]"3.11" -and $ver -lt [version]"3.14") { return , $cand }
     }
     return $null
 }
@@ -195,6 +200,16 @@ Write-Host "  PostgreSQL OK."
 # 2. Ambiente Python
 # ---------------------------------------------------------------------------
 Etapa 2 "Ambiente Python (backend\.venv)"
+if (Test-Path $Py) {
+    # Ambiente de uma instalacao antiga feito com Python fora da faixa suportada: refaz.
+    $ErrorActionPreference = "Continue"
+    $vv = & $Py -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null
+    $ErrorActionPreference = "Stop"
+    if (-not $vv -or [version]"$vv" -lt [version]"3.11" -or [version]"$vv" -ge [version]"3.14") {
+        Write-Host "  O ambiente existente usa Python $vv (fora de 3.11-3.13). Recriando..."
+        Remove-Item -Recurse -Force $Venv
+    }
+}
 if (-not (Test-Path $Py)) {
     $exe = $pyLauncher[0]; $resto = @($pyLauncher | Select-Object -Skip 1) + @("-m", "venv", $Venv)
     Rodar $exe $resto $Backend
