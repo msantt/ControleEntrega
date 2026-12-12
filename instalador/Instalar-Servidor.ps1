@@ -21,13 +21,16 @@
 #     -Demo              cria dados de exemplo (pedidos, clientes...) para testar
 #     -IniciarComWindows sobe o sistema sozinho quando o Windows liga
 #     -CompilarTela      recompila a tela mesmo que a versao nao tenha mudado (quem mexeu no frontend)
+#     -SemPerguntas      nao pergunta nada (usa os padroes): para preparar maquinas em serie e para o CI.
+#                        Se ja houver PostgreSQL, a senha do 'postgres' vem da variavel CE_PG_ADMIN_SENHA.
 #
 # NOTA: ASCII puro de proposito (PowerShell 5.1 le .ps1 sem BOM como ANSI).
 param(
     [switch]$Rede,
     [switch]$Demo,
     [switch]$IniciarComWindows,
-    [switch]$CompilarTela
+    [switch]$CompilarTela,
+    [switch]$SemPerguntas
 )
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -41,7 +44,8 @@ $ArqEnv = Join-Path $Backend ".env"
 function Etapa($n, $msg) { Write-Host ""; Write-Host "[$n] $msg" -ForegroundColor Cyan }
 function Falha($msg) {
     Write-Host ""; Write-Host "ERRO: $msg" -ForegroundColor Red
-    Read-Host "Pressione Enter para sair"; exit 1
+    if (-not $SemPerguntas) { Read-Host "Pressione Enter para sair" }
+    exit 1
 }
 function Rodar($exe, [string[]]$argumentos, $pasta) {
     Push-Location $pasta
@@ -49,6 +53,7 @@ function Rodar($exe, [string[]]$argumentos, $pasta) {
     finally { Pop-Location }
 }
 function Perguntar($texto, [bool]$padrao) {
+    if ($SemPerguntas) { return $padrao }
     $dica = if ($padrao) { "(S/n)" } else { "(s/N)" }
     $r = Read-Host "$texto $dica"
     if ([string]::IsNullOrWhiteSpace($r)) { return $padrao }
@@ -180,8 +185,9 @@ if (-not $svc -and -not $escuta5432) {
 }
 if ($svc -and $svc.Status -ne "Running") {
     Write-Host "  Ligando o servico $($svc.Name)..."
-    Start-Service $svc.Name
+    # Primeiro "Automatico": servico DESATIVADO nao liga com Start-Service (e precisa voltar sozinho no boot).
     Set-Service $svc.Name -StartupType Automatic
+    Start-Service $svc.Name
 }
 Write-Host "  PostgreSQL OK."
 
@@ -212,6 +218,7 @@ try {
         if ($cod -eq 4) { Falha "O PostgreSQL nao responde em localhost:5432. Confira se o servico 'postgresql' esta ligado (services.msc)." }
         if ($cod -ne 2 -and $cod -ne 3) { Falha "Falha inesperada ao preparar o banco (codigo $cod)." }
         if ($cod -eq 3) { Write-Host "  Senha incorreta." -ForegroundColor Yellow }
+        if ($SemPerguntas) { Falha "Ja existe um PostgreSQL e a senha do 'postgres' (CE_PG_ADMIN_SENHA) nao veio ou esta errada." }
         if ($tentativa -gt 3) { Falha "Senha do 'postgres' incorreta 3 vezes. Se esqueceu, veja INSTALACAO.md (Problemas comuns)." }
         Write-Host "  Ja existe um PostgreSQL neste PC. Preciso da senha do usuario 'postgres' UMA vez,"
         Write-Host "  so para criar o banco do sistema (ela nao e gravada)."
@@ -226,6 +233,7 @@ try {
 Etapa 4 "Configuracao (backend\.env) e tabelas"
 $cfg = @("-m", "app.scripts.configurar")
 if ($Rede) { $cfg += "--rede" }
+if ($SemPerguntas) { $cfg += "--sem-perguntas" }
 Rodar $Py $cfg $Backend
 try { Rodar $Py @("-m", "alembic", "upgrade", "head") $Backend }
 catch { Falha "Nao consegui criar as tabelas. Veja a mensagem acima." }
@@ -307,7 +315,7 @@ Write-Host "Login inicial: o ADMIN_EMAIL / ADMIN_PASSWORD do backend\.env (troqu
 if ($senhaAdmin) {
     Write-Host "A senha do superusuario do PostgreSQL ficou em backend\SENHA-POSTGRES.txt: guarde-a e apague o arquivo." -ForegroundColor Yellow
 }
-if (Perguntar "Abrir o sistema agora?" $true) {
+if (-not $SemPerguntas -and (Perguntar "Abrir o sistema agora?" $true)) {
     # Abre pelo Explorer: assim o servidor roda como VOCE, nao como administrador
     # (senao o atalho 'Parar' de um usuario comum nao conseguiria encerra-lo).
     Start-Process explorer.exe -ArgumentList "`"$atalhoPrincipal`""

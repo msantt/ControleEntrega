@@ -1,0 +1,134 @@
+# Testa o INSTALADOR num Windows de verdade (máquina do GitHub, apagada no fim).
+# É o mais perto de "PC novo da empresa" que dá para automatizar:
+#   1. instala do zero, sem perguntas (-SemPerguntas), modo rede, com dados de demonstração;
+#   2. roda de novo (atualização): não pode pedir senha nem perder dados;
+#   3. abre pelo launcher com vários processos e encerra com o "Parar" (nenhum processo pode sobrar);
+#   4. em outro job, confere a instalação silenciosa do PostgreSQL pelo winget (o passo mais arriscado).
+#
+# Roda no Windows PowerShell 5.1 (o que vem no Windows), não no pwsh 7.
+name: Instalador Windows
+
+on:
+  push:
+    paths:
+      - "instalador/**"
+      - "ControleEntrega.pyw"
+      - "Parar-ControleEntrega.ps1"
+      - "backend/app/scripts/**"
+      - "backend/requirements.txt"
+      - ".github/workflows/instalador-windows.yml"
+  workflow_dispatch:
+
+jobs:
+  instalar:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: powershell
+    env:
+      # A imagem do GitHub já traz um PostgreSQL (serviço desativado) com esta senha de fábrica.
+      # Simula o caso "PC que já tinha PostgreSQL": o instalador liga o serviço e cria o banco.
+      CE_PG_ADMIN_SENHA: root
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ambiente
+        run: |
+          $PSVersionTable.PSVersion
+          Get-Service postgresql* | Format-Table Name, Status, StartType
+          Get-Command py, python, npm -ErrorAction SilentlyContinue | Format-Table Name, Source
+
+      - name: 1. Instalacao do zero
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File instalador\Instalar-Servidor.ps1 -Rede -Demo -SemPerguntas
+          if ($LASTEXITCODE -ne 0) { throw "instalador saiu com $LASTEXITCODE" }
+
+      - name: Conferir o que foi gerado
+        run: |
+          $envTxt = Get-Content backend\.env -Raw
+          if ($envTxt -notmatch "(?m)^DATABASE_URL=postgresql\+psycopg://controle:") { throw "DATABASE_URL nao foi gerado com o usuario controle" }
+          if ($envTxt -match "root") { throw "a senha do superusuario vazou para o .env" }
+          if ($envTxt -notmatch "(?m)^HOST=0\.0\.0\.0") { throw "modo rede nao gravou HOST=0.0.0.0" }
+          if ($envTxt -notmatch "(?m)^WORKERS=\d") { throw "WORKERS nao foi gravado" }
+          if (-not (Test-Path frontend\dist\index.html)) { throw "tela nao compilada" }
+          if (-not (Test-Path frontend\dist\.versao)) { throw "marca de versao da tela nao gravada" }
+          if (-not (Get-NetFirewallRule -DisplayName ControleEntrega -ErrorAction SilentlyContinue)) { throw "regra de firewall nao criada" }
+          $desk = [Environment]::GetFolderPath("Desktop")
+          if (-not (Test-Path (Join-Path $desk "ControleEntrega.lnk"))) { throw "atalho nao criado" }
+          "Tudo certo: .env, tela, firewall e atalho."
+
+      - name: 2. Rodar de novo (atualizacao, sem senha do postgres)
+        env:
+          CE_PG_ADMIN_SENHA: ""
+        run: |
+          $antes = (Get-Content backend\.env | Select-String "^DATABASE_URL=").Line
+          powershell -NoProfile -ExecutionPolicy Bypass -File instalador\Instalar-Servidor.ps1 -Rede -SemPerguntas
+          if ($LASTEXITCODE -ne 0) { throw "atualizacao saiu com $LASTEXITCODE" }
+          $depois = (Get-Content backend\.env | Select-String "^DATABASE_URL=").Line
+          if ($antes -ne $depois) { throw "a atualizacao trocou a senha do banco" }
+          "Atualizacao ok, banco intacto."
+
+      - name: 3. Launcher com varios processos + Parar
+        run: |
+          $porta = 8000
+          Start-Process backend\.venv\Scripts\pythonw.exe -ArgumentList "ControleEntrega.pyw"
+          $ok = $false
+          for ($i = 0; $i -lt 90; $i++) {
+            try { $h = Invoke-RestMethod "http://127.0.0.1:$porta/health" -TimeoutSec 2; if ($h.banco -eq "ok") { $ok = $true; break } } catch { }
+            Start-Sleep 1
+          }
+          if (-not $ok) { Get-Content logs\*.log -ErrorAction SilentlyContinue; throw "launcher nao subiu o servidor" }
+          $workers = (Get-Content backend\.env | Select-String "^WORKERS=(\d+)").Matches[0].Groups[1].Value
+          $py = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -match "uvicorn|multiprocessing" })
+          "Servidor no ar: versao $($h.version), WORKERS=$workers, processos python do servidor: $($py.Count)"
+          # login de verdade com o admin gerado
+          $adm = Get-Content backend\.env | Where-Object { $_ -match "^ADMIN_(EMAIL|PASSWORD)=" }
+          $email = ($adm | Where-Object { $_ -like "ADMIN_EMAIL=*" }) -replace "^ADMIN_EMAIL=", ""
+          $senha = ($adm | Where-Object { $_ -like "ADMIN_PASSWORD=*" }) -replace "^ADMIN_PASSWORD=", ""
+          # /auth/login e formulario OAuth2 (username/password), nao JSON
+          $tok = Invoke-RestMethod "http://127.0.0.1:$porta/auth/login" -Method Post `
+            -Body @{ username = $email; password = $senha }
+          if (-not $tok.access_token) { throw "login do admin falhou" }
+          "Login do admin ok."
+
+          powershell -NoProfile -ExecutionPolicy Bypass -File Parar-ControleEntrega.ps1
+          Start-Sleep 3
+          if (Get-NetTCPConnection -LocalPort $porta -State Listen -ErrorAction SilentlyContinue) { throw "porta $porta continua ocupada depois do Parar" }
+          $sobra = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -match "uvicorn|multiprocessing" })
+          if ($sobra.Count -gt 0) { $sobra | Format-Table ProcessId, CommandLine -AutoSize; throw "sobraram $($sobra.Count) processos do servidor" }
+          "Parar encerrou todos os processos."
+
+      - name: Logs (se algo falhou)
+        if: failure()
+        run: Get-ChildItem logs -ErrorAction SilentlyContinue | ForEach-Object { "=== $($_.Name)"; Get-Content $_.FullName -Tail 80 }
+
+  postgres-winget:
+    # O caminho "PC sem PostgreSQL": confere que a instalação silenciosa com senha aleatória funciona.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - name: winget disponivel?
+        id: w
+        run: |
+          if (Get-Command winget -ErrorAction SilentlyContinue) { winget --version; "tem=1" >> $env:GITHUB_OUTPUT }
+          else { "::warning::Esta imagem nao tem winget; teste do PostgreSQL pulado."; "tem=0" >> $env:GITHUB_OUTPUT }
+
+      - name: Instalar PostgreSQL 16 silencioso (mesmos argumentos do instalador, porta 5433)
+        if: steps.w.outputs.tem == '1'
+        run: |
+          $senha = "Ci" + [guid]::NewGuid().ToString("N")
+          winget install --id PostgreSQL.PostgreSQL.16 -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity `
+            --override "--mode unattended --unattendedmodeui none --superpassword `"$senha`" --serverport 5433 --disable-components pgAdmin,stackbuilder"
+          "winget saiu com $LASTEXITCODE"
+          $svc = Get-Service postgresql-x64-16 -ErrorAction SilentlyContinue
+          if (-not $svc) { Get-Service postgresql* | Format-Table; throw "servico do PostgreSQL 16 nao apareceu" }
+          if ($svc.Status -ne "Running") { Start-Service $svc.Name }
+          $psql = Get-ChildItem "C:\Program Files\PostgreSQL\16\bin\psql.exe"
+          $env:PGPASSWORD = $senha
+          $v = & $psql.FullName -h localhost -p 5433 -U postgres -Atc "select version()"
+          if ($LASTEXITCODE -ne 0) { throw "nao conectou com a senha definida na instalacao" }
+          "OK: $v"
