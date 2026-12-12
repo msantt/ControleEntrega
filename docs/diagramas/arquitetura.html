@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>ControleEntrega - Arquitetura</title>
+<link rel="stylesheet" href="estilo.css">
+<style>
+  .grade { display: grid; grid-template-columns: 330px 640px 330px; column-gap: 130px; align-items: start; }
+  .grade > .zona:not(#servidor) { margin-top: 96px; }
+  .zona { border: 1px dashed var(--linha); border-radius: 14px; padding: 18px; }
+  .zona > h2 { font: 28px/1 "Bebas Neue", sans-serif; font-weight: 400; letter-spacing: .6px; margin-bottom: 4px; }
+  .zona > p.sub { font-size: 12.5px; color: var(--suave); margin-bottom: 16px; }
+  .no { background: var(--painel); border: 1px solid var(--linha); border-left: 4px solid var(--c, var(--laranja)); border-radius: 9px; padding: 11px 14px; margin-bottom: 18px; }
+  .no:last-child { margin-bottom: 0; }
+  .no h3 { font: 600 15px Inter, sans-serif; margin-bottom: 3px; }
+  .no p { font-size: 12.5px; color: var(--suave); }
+  .no code { font-size: 11.5px; color: var(--texto); }
+  .procs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .proc { background: var(--painel-2); border: 1px solid var(--linha); border-radius: 8px; padding: 9px; font-size: 12px; }
+  .proc b { display: block; font: 600 12px "JetBrains Mono", monospace; color: var(--laranja); margin-bottom: 6px; }
+  .camada { border-radius: 5px; padding: 4px 7px; margin-top: 5px; font: 12px "JetBrains Mono", monospace; background: #232328; }
+  .camada.r { border-left: 3px solid #3b9cff; } .camada.s { border-left: 3px solid #ffc53d; } .camada.d { border-left: 3px solid #a879ff; }
+  .camada.h { border-left: 3px solid var(--seguranca); }
+  .nota { margin-top: 10px; font-size: 12px; color: var(--suave); }
+  .cliente { --c: #3b9cff; } .serv { --c: var(--laranja); } .banco { --c: #a879ff; } .radio { --c: var(--seguranca); }
+</style>
+</head>
+<body>
+<div class="quadro">
+  <div class="cabecalho"><span class="num">00</span><h1>Arquitetura</h1><span class="sub">1 servidor por empresa · os outros PCs só abrem o navegador</span></div>
+
+  <div class="grade">
+    <div class="zona">
+      <h2>PCs da empresa</h2><p class="sub">nada instalado além do atalho</p>
+      <div class="no cliente" id="nav"><h3>Navegador / app (PWA)</h3><p>Edge ou Chrome em janela própria. Pedidos, NF, cadastros, relatórios, perfil.</p></div>
+      <div class="no cliente" id="despacho"><h3>Tela de Despacho</h3><p>Mapa ao vivo: o card troca de coluna sozinho a cada bipada.</p></div>
+      <div class="no cliente" id="coletor"><h3>Coletor de bipagem</h3><p>App Android / coletor cadastrado. Bipa com o <code>token</code> do aparelho + login do operador.</p></div>
+    </div>
+
+    <div class="zona" id="servidor">
+      <h2>Servidor</h2><p class="sub">o PC que roda o sistema · porta 8000</p>
+      <div class="no serv" id="launcher"><h3>Launcher <code>ControleEntrega.pyw</code></h3><p>Atualiza o banco (migrations), sobe o servidor sem janela e abre o sistema. Logs em <code>logs\</code>.</p></div>
+      <div class="no serv" id="uvicorn"><h3>uvicorn · <code>WORKERS</code> processos</h3>
+        <p>Cada processo é uma cópia completa do backend (FastAPI), com seu pedaço do pool de conexões.</p>
+        <div class="procs" style="margin-top:10px">
+          <div class="proc"><b>processo 1</b><div class="camada r">router · HTTP</div><div class="camada s">service · regras</div><div class="camada d">repository · SQL</div><div class="camada h">hub · escuta</div></div>
+          <div class="proc"><b>processo 2</b><div class="camada r">router · HTTP</div><div class="camada s">service · regras</div><div class="camada d">repository · SQL</div><div class="camada h">hub · escuta</div></div>
+          <div class="proc"><b>processo N</b><div class="camada r">router · HTTP</div><div class="camada s">service · regras</div><div class="camada d">repository · SQL</div><div class="camada h">hub · escuta</div></div>
+        </div>
+        <p class="nota">Também entrega a tela compilada (<code>frontend/dist</code>): mesma porta, sem CORS.</p>
+      </div>
+    </div>
+
+    <div class="zona">
+      <h2>PostgreSQL 16</h2><p class="sub">no mesmo PC (instalado sozinho)</p>
+      <div class="no banco" id="tabelas"><h3>18 tabelas</h3><p>Pedidos, NFs, paletes, eventos, usuários, sessões… Travas por linha (<code>FOR UPDATE</code>) seguram as corridas.</p></div>
+      <div class="no radio" id="canal"><h3>Canal <code>controle_eventos</code></h3><p>O "rádio": <code>NOTIFY</code> de um processo chega no <code>LISTEN</code> de todos.</p></div>
+      <div class="no banco" id="limites"><h3><code>tentativas_limite</code></h3><p>Bloqueio de login contado no banco: vale para todos os processos.</p></div>
+    </div>
+  </div>
+
+  <div class="legenda">
+    <span style="--c:#3b9cff">router: só HTTP</span>
+    <span style="--c:#ffc53d">service: regras do negócio</span>
+    <span style="--c:#a879ff">repository: só SQL</span>
+    <span style="--c:var(--seguranca)">hub: tempo real entre processos</span>
+  </div>
+</div>
+
+<script type="application/json" id="ligacoes">[
+  {"de": "nav", "para": "uvicorn", "rotulo": "HTTP (JSON + tela)", "seta": true, "estilo": "forte"},
+  {"de": "despacho", "para": "uvicorn", "rotulo": "WebSocket ao vivo", "seta": true, "estilo": "forte tracejada"},
+  {"de": "coletor", "para": "uvicorn", "rotulo": "POST /paletes/scan", "seta": true, "estilo": "forte"},
+  {"de": "launcher", "para": "uvicorn", "rotulo": "sobe e vigia", "seta": true},
+  {"de": "uvicorn", "para": "tabelas", "rotulo": "SQL · pool por processo", "seta": true, "estilo": "forte"},
+  {"de": "uvicorn", "para": "canal", "rotulo": "NOTIFY / LISTEN", "seta": true, "estilo": "tracejada"},
+  {"de": "uvicorn", "para": "limites", "rotulo": "conta tentativas", "seta": true}
+]</script>
+<script src="diagrama.js"></script>
+</body>
+</html>
