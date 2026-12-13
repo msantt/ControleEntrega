@@ -185,6 +185,7 @@ O `render.cjs` usa o Playwright (`npm i -D playwright && npx playwright install 
 > Passo a passo completo e problemas comuns: **[`INSTALACAO.md`](INSTALACAO.md)**.
 
 1. Baixe o ZIP da [Release](https://github.com/msantt/ControleEntrega/releases) mais nova e extraia (ex.: `C:\ControleEntrega`).
+   Sem Release publicada ainda? Use **Code → Download ZIP** nesta página: funciona igual, só demora um pouco mais porque o instalador baixa o Node.js e compila a tela.
 2. Duplo clique em `instalador\Instalar-Servidor.bat` e clique **Sim** no aviso de administrador.
 3. Responda até 3 perguntas (outros PCs vão usar? dados de demonstração? ligar com o Windows?).
 
@@ -312,7 +313,7 @@ NF cancelada aparece como `CANCELADA` com valor zerado (estorno não é faturame
 
 | Verificação | Onde | O que garante |
 |---|---|---|
-| **124 testes** (pytest, PostgreSQL real) | `backend/tests/` | regras, permissões, corridas, vários processos, instalação do banco |
+| **Mais de 120 testes** (pytest, PostgreSQL real) | `backend/tests/` | regras, permissões, corridas, vários processos, instalação do banco |
 | **CI** a cada push | `.github/workflows/ci.yml` | testes + lint (ruff) + models × migrations (`alembic check`) + build do front |
 | **Instalador num Windows real** | `.github/workflows/instalador-windows.yml` | instala do zero, atualiza, abre com vários processos, faz login e encerra |
 | **Estresse** contra o servidor de verdade | `backend/estresse/estresse.py` | corridas, carga, telas ao vivo e volume |
