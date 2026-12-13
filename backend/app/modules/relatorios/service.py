@@ -10,6 +10,8 @@ faria o relatório mentir sobre o que foi emitido no período.
 from datetime import date
 from decimal import Decimal
 
+from sqlalchemy.orm import Session
+
 from app.core.exceptions import DomainError
 from app.modules.faturamentos.models import Faturamento, FaturamentoStatus
 from app.modules.paletes.models import PaleteStatus
@@ -19,7 +21,6 @@ from app.modules.relatorios.schemas import (
     RelatorioFaturamentoResponse,
     RelatorioFaturamentoTotais,
 )
-from sqlalchemy.orm import Session
 
 
 class RelatorioFaturamentoService:

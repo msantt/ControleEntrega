@@ -2,7 +2,7 @@
 import { Suspense, lazy, useState } from 'react'
 import { Button, Empty, ErrorBox, Field, Loading, Modal, PageHead, Pagination } from '../../shared/ui'
 import { useAuth } from '../auth/AuthContext'
-import { PAGE_SIZE, useCrud } from './useCrud'
+import { useCrud } from './useCrud'
 
 const CoordPicker = lazy(() => import('../../shared/map/CoordPicker'))
 
@@ -68,7 +68,7 @@ function FormModal({ title, fields, initial, onSubmit, onClose, busy }) {
 export default function CrudPage({ title, subtitle, label, queryKey, api, columns, fields, writePerm }) {
   const { can } = useAuth()
   const canWrite = can(writePerm)
-  const { list, page, setPage, q, setQ, save, remove } = useCrud({ key: queryKey, api, label })
+  const { list, pageSize, page, setPage, q, setQ, save, remove } = useCrud({ key: queryKey, api, label })
   const [editing, setEditing] = useState(null) // null | 'new' | row
 
   const submit = (body) =>
@@ -109,7 +109,7 @@ export default function CrudPage({ title, subtitle, label, queryKey, api, column
               </table>
             </div>
           )}
-          <Pagination page={page} total={list.data.total} limit={PAGE_SIZE} onPage={setPage} />
+          <Pagination page={page} total={list.data.total} limit={pageSize} onPage={setPage} />
         </div>
       )}
 

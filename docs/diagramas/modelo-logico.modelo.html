@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<!-- MODELO do diagrama lógico. NÃO edite modelo-logico.html (é gerado):
+     edite este arquivo e rode gerar_modelo_logico.py. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>ControleEntrega - Modelo lógico</title>
+<link rel="stylesheet" href="estilo.css">
+<style>
+  .secao h2 { font: 30px/1 "Bebas Neue", sans-serif; font-weight: 400; letter-spacing: .6px; color: var(--suave); margin: 6px 0 16px; }
+  .secao h2 b { color: var(--texto); font-weight: 400; }
+  .grade { display: grid; grid-template-columns: repeat(var(--cols), 292px); column-gap: 86px; row-gap: 54px; align-items: start; }
+  .linha2 { display: flex; gap: 120px; margin-top: 48px; }
+  .tab { background: var(--painel); border: 1px solid var(--linha); border-radius: 9px; overflow: hidden; }
+  .tab h3 { font: 600 15px "JetBrains Mono", monospace; padding: 9px 13px; background: color-mix(in srgb, var(--c) 22%, var(--painel)); border-bottom: 2px solid var(--c); }
+  .tab ul { list-style: none; padding: 4px 0; }
+  .tab li { display: flex; align-items: center; gap: 6px; padding: 3px 13px; font: 13px "JetBrains Mono", monospace; }
+  .tab li:nth-child(even) { background: var(--painel-2); }
+  .tab li.opc .col { color: var(--suave); }
+  .tab .tipo { margin-left: auto; color: #75757f; font-size: 12px; white-space: nowrap; }
+  .tab i { font: 700 10.5px "JetBrains Mono", monospace; font-style: normal; padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
+  .tab i.pk { background: #ffd34d; color: #1a1400; }
+  .tab i.fk { color: var(--laranja); background: var(--laranja-fraco); }
+  .operacao { --c: var(--operacao); } .cadastro { --c: var(--cadastro); } .acesso { --c: var(--acesso); } .seguranca { --c: var(--seguranca); }
+</style>
+</head>
+<body>
+<div class="quadro">
+  <div class="cabecalho"><span class="num">02</span><h1>Modelo lógico</h1><span class="sub">PostgreSQL · {{QTD}} tabelas · gerado dos models do SQLAlchemy</span></div>
+
+  <div class="secao"><h2><b>Operação</b> · do pedido à entrega</h2>
+    <div class="grade" style="--cols:4">
+{{OPERACAO}}
+    </div>
+  </div>
+
+  <div class="linha2">
+    <div class="secao"><h2><b>Acesso</b> · quem pode o quê</h2>
+      <div class="grade" style="--cols:3">
+{{ACESSO}}
+      </div>
+    </div>
+    <div class="secao"><h2><b>Segurança</b> · sessões, coletores, limites</h2>
+      <div class="grade" style="--cols:2">
+{{SEGURANCA}}
+      </div>
+    </div>
+  </div>
+
+  <div class="legenda">
+    <span style="--c:#ffd34d">PK chave primária</span>
+    <span style="--c:var(--laranja)">→ tabela = chave estrangeira</span>
+    <span style="--c:#75757f">tipo? = pode ficar vazio</span>
+    <span style="--c:var(--operacao)">Operação</span>
+    <span style="--c:var(--cadastro)">Cadastros</span>
+    <span style="--c:var(--acesso)">Acesso</span>
+    <span style="--c:var(--seguranca)">Segurança</span>
+  </div>
+</div>
+<script type="application/json" id="ligacoes">{{LIGACOES}}</script>
+<script src="diagrama.js"></script>
+</body>
+</html>

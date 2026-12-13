@@ -24,5 +24,6 @@ export const acessoApi = {
     update: (id, body) => api(`/usuarios/${id}`, { method: 'PATCH', body }),
     setPermissoes: (id, body) => api(`/usuarios/${id}/permissoes`, { method: 'PUT', body }),
     reenviar: (id) => api(`/usuarios/${id}/reenviar-convite`, { method: 'POST' }),
+    encerrarSessoes: (id) => api(`/usuarios/${id}/encerrar-sessoes`, { method: 'POST' }),
   },
 }

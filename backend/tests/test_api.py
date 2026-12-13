@@ -140,9 +140,8 @@ def test_websocket_recebe_bipada(client, cenario):
 
 def test_websocket_sem_token_fecha(client):
     from starlette.websockets import WebSocketDisconnect
-    with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect("/despacho/ws?token=lixo") as ws:
-            ws.receive_json()
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect("/despacho/ws?token=lixo") as ws:
+        ws.receive_json()
 
 
 def test_bipada_simultanea_so_uma_vence(client, cenario):

@@ -3,8 +3,7 @@ import { useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDebounce } from '../../shared/hooks/useDebounce'
 import { useToast } from '../../shared/ui/Toast'
-
-export const PAGE_SIZE = 15
+import { usePageSize } from '../auth/AuthContext'
 
 export function useCrud({ key, api, label }) {
   const qc = useQueryClient()
@@ -12,10 +11,11 @@ export function useCrud({ key, api, label }) {
   const [page, setPage] = useState(0)
   const [q, setQ] = useState('')
   const dq = useDebounce(q)
+  const pageSize = usePageSize() // preferência do usuário (20/50/100)
 
   const list = useQuery({
-    queryKey: [key, { page, q: dq }],
-    queryFn: () => api.list({ skip: page * PAGE_SIZE, limit: PAGE_SIZE, q: dq }),
+    queryKey: [key, { page, q: dq, pageSize }],
+    queryFn: () => api.list({ skip: page * pageSize, limit: pageSize, q: dq }),
     placeholderData: keepPreviousData,
   })
 
@@ -33,5 +33,5 @@ export function useCrud({ key, api, label }) {
     onError,
   })
 
-  return { list, page, setPage: (p) => setPage(p), q, setQ: (v) => { setQ(v); setPage(0) }, save, remove }
+  return { list, pageSize, page, setPage: (p) => setPage(p), q, setQ: (v) => { setQ(v); setPage(0) }, save, remove }
 }

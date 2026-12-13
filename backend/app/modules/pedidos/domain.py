@@ -7,13 +7,22 @@ NUMERO_RE = r"^[A-Za-z0-9]{1,20}$"  # sem hífen: o hífen separa as partes do c
 
 
 def calcular_status(status_paletes: Iterable[str]) -> PedidoStatus:
-    """Status do pedido a partir dos status dos seus paletes."""
-    s = [x for x in status_paletes]
-    if not s:
-        return PedidoStatus.ABERTO
-    vivos = [x for x in s if x != "CANCELADO"]
+    """Status do pedido a partir dos status dos seus paletes.
+
+    Palete cancelado é ignorado: ele já foi baixado e não diz nada sobre
+    o andamento do pedido. Se TODOS os paletes foram cancelados, o pedido
+    volta a ABERTO (nada em movimento) — e NÃO vira CANCELADO sozinho.
+
+    Por quê: cancelar o pedido é uma decisão explícita (POST
+    /pedidos/{n}/cancelar) que exige não ter NF ativa. Se o status
+    derivado virasse CANCELADO só porque os paletes foram cancelados, o
+    pedido ficaria "cancelado" com NF ainda valendo — exatamente o estado
+    inconsistente que a regra de cancelamento existe para impedir (e o
+    cancelamento explícito passaria a responder "já está cancelado").
+    """
+    vivos = [x for x in status_paletes if x != "CANCELADO"]
     if not vivos:
-        return PedidoStatus.CANCELADO
+        return PedidoStatus.ABERTO
     if all(x == "ENTREGUE" for x in vivos):
         return PedidoStatus.ENTREGUE
     if any(x in ("RECUSADO", "DEVOLVIDO") for x in vivos):

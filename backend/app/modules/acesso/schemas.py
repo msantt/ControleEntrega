@@ -88,6 +88,7 @@ class UsuarioOut(BaseModel):
     email_verificado_em: datetime | None
     cargo: UsuarioCargo | None
     created_at: datetime
+    ultimo_login_em: datetime | None = None
     pendencias: list[str] = []  # dados que precisam ser corrigidos para o acesso funcionar direito
 
 

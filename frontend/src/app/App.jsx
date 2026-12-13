@@ -19,6 +19,8 @@ import { PAINEIS, primeiraRota } from './paineis'
 // telas com libs pesadas (gráfico) só carregam quando abertas
 const DashboardPage = lazy(() => import('../features/dashboard/DashboardPage'))
 const ConfiguracoesPage = lazy(() => import('../features/acesso/ConfiguracoesPage'))
+const RelatoriosPage = lazy(() => import('../features/relatorios/RelatoriosPage'))
+const PerfilPage = lazy(() => import('../features/perfil/PerfilPage'))
 
 // Esconde a tela se faltar permissão (o backend é quem realmente barra; isto é só conforto de uso)
 function Protected({ perms, children }) {
@@ -59,6 +61,8 @@ export default function App() {
             <Route path="cadastros/clientes" element={<Protected perms={['clientes:ver']}><ClientesPage /></Protected>} />
             <Route path="cadastros/entregadores" element={<Protected perms={['entregadores:ver']}><EntregadoresPage /></Protected>} />
             <Route path="cadastros/materiais" element={<Protected perms={['materiais:ver']}><MateriaisPage /></Protected>} />
+            <Route path="relatorios" element={<Protected perms={['pedidos:ver', 'despacho:ver', 'paletes:ver', 'relatorios:equipe']}><RelatoriosPage /></Protected>} />
+            <Route path="perfil" element={<PerfilPage />} />
             <Route path="admin" element={<Protected perms={['usuarios:gerenciar', 'cargos:gerenciar', 'dispositivos:gerenciar']}><ConfiguracoesPage /></Protected>} />
             <Route path="configuracoes" element={<Navigate to="/admin" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />

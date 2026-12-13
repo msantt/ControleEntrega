@@ -10,7 +10,8 @@ from app.modules.entregadores.repository import EntregadorRepository
 from app.modules.faturamentos.models import FaturamentoStatus
 from app.modules.faturamentos.repository import FaturamentoRepository
 from app.modules.paletes import domain
-from app.modules.paletes.models import Palete, PaleteEvento, PaleteStatus as S
+from app.modules.paletes.models import Palete, PaleteEvento
+from app.modules.paletes.models import PaleteStatus as S
 from app.modules.paletes.repository import PaleteRepository
 from app.modules.paletes.schemas import PaleteAtual, ResumoFaturamento
 from app.modules.pedidos.domain import calcular_status
@@ -70,6 +71,9 @@ class PaleteService:
         fat = self._fat(nf)
         pedido = fat.pedido
         self.pedidos.get_for_update(pedido.id)  # serializa gerações concorrentes da mesma NF
+        # Relê a NF depois da trava: ela pode ter sido cancelada enquanto
+        # esta requisição esperava (o pedido já é relido pelo get_for_update).
+        self.db.refresh(fat)
 
         # Sem esta checagem, gerar paletes num pedido cancelado faria o
         # status do pedido voltar para ABERTO/EM_SEPARACAO (o status é
@@ -91,7 +95,8 @@ class PaleteService:
 
         partes = domain.dividir_quantidade(restante, quantidade_por_palete)
         if len(partes) > MAX_PALETES_POR_GERACAO:
-            raise Conflict(f"Isso geraria {len(partes)} paletes (máx. {MAX_PALETES_POR_GERACAO}). Aumente a quantidade por palete")
+            raise Conflict(f"Isso geraria {len(partes)} paletes (máx. {MAX_PALETES_POR_GERACAO}). "
+                           "Aumente a quantidade por palete")
 
         seq = self.repo.max_sequencia(fat.id)  # inclui cancelados: códigos nunca se repetem
         novos = []
@@ -109,7 +114,7 @@ class PaleteService:
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict("Conflito ao gerar paletes (alguém gerou ao mesmo tempo). Tente novamente")
+            raise Conflict("Conflito ao gerar paletes (alguém gerou ao mesmo tempo). Tente novamente") from None
         hub.publish({"tipo": "palete.gerado", "nf": fat.numero_nf, "pedido": pedido.numero, "quantidade": len(novos)})
         return self.repo.do_faturamento(fat.id)
 
@@ -118,7 +123,18 @@ class PaleteService:
                      motivo: str | None = None, dispositivo=None) -> Palete:
         guard.exigir(user, PERM_POR_STATUS[para.value])  # cada tipo de bipagem tem a sua permissão
 
-        p = self.repo.get_by_codigo(codigo, for_update=True)  # trava: 2 bipadas simultâneas não se atropelam
+        # Trava PEDIDO e depois PALETE (sempre nessa ordem, ver get_for_update).
+        # Só travar o palete não bastava: o status do pedido é recalculado a
+        # partir de TODOS os paletes dele. Com dois coletores entregando os
+        # 2 últimos paletes no mesmo instante, cada transação via o outro
+        # palete "ainda em trânsito" e o pedido ficava preso em
+        # ENTREGA_PARCIAL para sempre (o estresse pegou 12 em 15).
+        # Com a trava do pedido, bipagens do MESMO pedido fazem fila
+        # (milissegundos); pedidos diferentes seguem em paralelo.
+        pedido_id = self.repo.pedido_id_do_codigo(codigo)
+        if pedido_id is not None:
+            self.pedidos.get_for_update(pedido_id)
+        p = self.repo.get_by_codigo(codigo, for_update=True)  # 2 bipadas do mesmo palete não se atropelam
         if not p:
             raise NotFound(f"Palete '{codigo.strip().upper()}' não encontrado — confira a etiqueta")
         de = p.status

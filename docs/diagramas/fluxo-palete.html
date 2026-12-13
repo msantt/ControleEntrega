@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>ControleEntrega - Fluxo do palete</title>
+<link rel="stylesheet" href="estilo.css">
+<style>
+  /* trilho do processo (do pedido aos paletes) */
+  .trilho { display: flex; align-items: stretch; gap: 0; margin-bottom: 52px; }
+  .etapa { background: var(--painel); border: 1px solid var(--linha); border-radius: 10px; padding: 12px 16px; width: 290px; }
+  .etapa .n { font: 22px/1 "Bebas Neue", sans-serif; color: var(--laranja); }
+  .etapa h3 { font: 600 15px Inter, sans-serif; margin: 4px 0 3px; }
+  .etapa p { font-size: 12.5px; color: var(--suave); }
+  .etapa code { font-size: 12px; color: var(--texto); }
+  .seta { width: 54px; display: grid; place-items: center; color: var(--laranja); font-size: 26px; }
+
+  h2.titulo { font: 30px/1 "Bebas Neue", sans-serif; font-weight: 400; letter-spacing: .6px; margin-bottom: 18px; color: var(--suave); }
+  h2.titulo b { color: var(--texto); font-weight: 400; }
+
+  /* máquina de estados */
+  .estados { display: grid; grid-template-columns: repeat(5, 200px); column-gap: 118px; row-gap: 96px; grid-auto-rows: 76px; margin-bottom: 70px; }
+  .st { border-radius: 12px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 13%, var(--painel)); display: grid; place-content: center; text-align: center; }
+  .st b { font: 600 15px "JetBrains Mono", monospace; letter-spacing: .3px; }
+  .st small { font-size: 11.5px; color: var(--suave); }
+  .neutro { --c: #8a8a95; } .andando { --c: var(--laranja); } .ok { --c: var(--seguranca); } .ruim { --c: var(--alerta); } .volta { --c: #ffc53d; }
+  .final b::after { content: " ■"; font-size: 10px; vertical-align: 2px; }
+
+  .rodape { display: grid; grid-template-columns: 1.25fr 1fr; gap: 28px; }
+  .caixa { background: var(--painel); border: 1px solid var(--linha); border-radius: 10px; padding: 14px 18px; font-size: 13.5px; }
+  .caixa h3 { font: 24px/1 "Bebas Neue", sans-serif; font-weight: 400; letter-spacing: .5px; margin-bottom: 10px; }
+  .caixa table { border-collapse: collapse; width: 100%; }
+  .caixa td { padding: 4px 8px; border-top: 1px solid var(--linha); vertical-align: top; }
+  .caixa td:first-child { font: 600 12.5px "JetBrains Mono", monospace; white-space: nowrap; color: var(--laranja); }
+  .caixa li { margin: 4px 0 4px 18px; color: var(--suave); }
+  .caixa li b { color: var(--texto); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="quadro">
+  <div class="cabecalho"><span class="num">03</span><h1>Fluxo do palete</h1><span class="sub">cada seta = uma bipada · a permissão exigida aparece na seta</span></div>
+
+  <div class="trilho">
+    <div class="etapa"><span class="n">1</span><h3>Pedido</h3><p><code>45123</code> · cliente + itens. Quem cria: PCP.</p></div>
+    <div class="seta">→</div>
+    <div class="etapa"><span class="n">2</span><h3>Nota fiscal</h3><p><code>9981</code> · 5.000 un. Nunca passa do saldo do pedido.</p></div>
+    <div class="seta">→</div>
+    <div class="etapa"><span class="n">3</span><h3>Gerar paletes</h3><p>"1.200 por palete" → 4 × 1.200 + 1 × 200.<br><code>45123-9981-001 … 005</code></p></div>
+    <div class="seta">→</div>
+    <div class="etapa"><span class="n">4</span><h3>Bipar</h3><p>O código vai no QR. Cada leitura move o palete pela máquina abaixo.</p></div>
+  </div>
+
+  <h2 class="titulo"><b>Máquina de estados</b> · o palete só anda pelas setas</h2>
+  <div class="estados">
+    <div class="st neutro" id="aguardando" style="grid-area:1/1"><b>AGUARDANDO</b><small>recém-gerado</small></div>
+    <div class="st andando" id="separado" style="grid-area:1/2"><b>SEPARADO</b><small>no chão da expedição</small></div>
+    <div class="st andando" id="carregado" style="grid-area:1/3"><b>CARREGADO</b><small>no caminhão + entregador</small></div>
+    <div class="st andando" id="transito" style="grid-area:1/4"><b>EM_TRANSITO</b><small>saiu para entrega</small></div>
+    <div class="st ok final" id="entregue" style="grid-area:1/5"><b>ENTREGUE</b><small>fim</small></div>
+
+    <div class="st ruim final" id="cancelado" style="grid-area:2/2"><b>CANCELADO</b><small>com motivo · fim</small></div>
+    <div class="st volta" id="devolvido" style="grid-area:2/3"><b>DEVOLVIDO</b><small>voltou ao estoque</small></div>
+    <div class="st ruim" id="recusado" style="grid-area:2/4"><b>RECUSADO</b><small>cliente não aceitou</small></div>
+  </div>
+
+  <div class="rodape">
+    <div class="caixa">
+      <h3>Status do pedido = calculado dos paletes</h3>
+      <p style="color:var(--suave);font-size:12.5px;margin:-4px 0 8px">Ninguém digita. Paletes cancelados são ignorados; vale a primeira regra que bater, de cima para baixo.</p>
+      <table>
+        <tr><td>ENTREGUE</td><td>todos os paletes entregues</td></tr>
+        <tr><td>COM_RECUSA</td><td>algum palete recusado ou devolvido</td></tr>
+        <tr><td>ENTREGA_PARCIAL</td><td>algum entregue, outros ainda não</td></tr>
+        <tr><td>EM_TRANSITO</td><td>algum carregado ou em trânsito</td></tr>
+        <tr><td>EM_SEPARACAO</td><td>algum separado</td></tr>
+        <tr><td>ABERTO</td><td>nada andou (ou todos os paletes foram cancelados)</td></tr>
+        <tr><td>CANCELADO</td><td>só por ação explícita, e só sem NF nem palete ativo</td></tr>
+      </table>
+    </div>
+    <div class="caixa">
+      <h3>O que o sistema garante</h3>
+      <ul>
+        <li><b>Desfazer bipada errada</b>: SEPARADO → AGUARDANDO e CARREGADO → SEPARADO (<code>paletes:reabrir</code>).</li>
+        <li><b>Motivo obrigatório</b> para recusar, devolver e cancelar.</li>
+        <li><b>Dois coletores no mesmo palete</b>: um ganha (200), o outro recebe 409. Testado com 30 bipadas simultâneas.</li>
+        <li>Toda seta vira uma linha em <code>palete_eventos</code>: quem, quando, de qual coletor.</li>
+        <li>A tela de Despacho recebe cada bipada em tempo real.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="ligacoes">[
+  {"de": "aguardando", "para": "separado", "rotulo": "separar", "seta": true, "estilo": "forte"},
+  {"de": "separado", "para": "carregado", "rotulo": "carregar", "seta": true, "estilo": "forte"},
+  {"de": "carregado", "para": "transito", "rotulo": "despachar", "seta": true, "estilo": "forte"},
+  {"de": "transito", "para": "entregue", "rotulo": "entregar", "seta": true, "estilo": "forte"},
+  {"de": "transito", "para": "recusado", "rotulo": "recusar · motivo", "seta": true},
+  {"de": "recusado", "para": "devolvido", "rotulo": "devolver", "seta": true},
+  {"de": "devolvido", "para": "cancelado", "rotulo": "baixar", "seta": true},
+  {"de": "separado", "para": "cancelado", "rotulo": "cancelar", "seta": true},
+  {"de": "aguardando", "para": "cancelado", "rotulo": "cancelar", "seta": true},
+  {"de": "devolvido", "para": "aguardando", "rotulo": "reabrir para reenvio", "seta": true, "estilo": "tracejada", "rota": "baixo", "folga": 46}
+]</script>
+<script src="diagrama.js"></script>
+</body>
+</html>

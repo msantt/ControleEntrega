@@ -6,7 +6,7 @@ from aiosmtpd.controller import Controller
 
 from app.core import email as email_mod
 from app.core.config import get_settings
-from tests.conftest import login, mk_cargo
+from tests.conftest import mk_cargo
 
 
 class Caixa:

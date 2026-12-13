@@ -7,6 +7,12 @@ import { AuthProvider } from './features/auth/AuthContext'
 import { ToastProvider } from './shared/ui/Toast'
 import './app/styles.css'
 
+// Service worker = o que permite "Instalar app" no Chrome/Edge (ver public/sw.js).
+// Só em produção: no `npm run dev` ele cachearia arquivos que mudam a cada salvamento.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
+}
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 5_000 } },
 })

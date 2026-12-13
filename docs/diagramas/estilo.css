@@ -1,0 +1,48 @@
+/* Identidade visual dos diagramas do ControleEntrega (mesma da documentação v1):
+   fundo quase preto, laranja de destaque, título condensado, código em mono. */
+@import url("https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap");
+
+:root {
+  --fundo: #0e0e10;
+  --painel: #17171a;
+  --painel-2: #1e1e22;
+  --linha: #2c2c32;
+  --texto: #ececef;
+  --suave: #9a9aa3;
+  --laranja: #ff7a1a;
+  --laranja-fraco: rgba(255, 122, 26, .14);
+  /* uma cor por domínio, usada em bordas e etiquetas */
+  --operacao: #ff7a1a;
+  --cadastro: #3b9cff;
+  --acesso: #a879ff;
+  --seguranca: #35c48b;
+  --alerta: #ff5468;
+}
+
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--fundo); color: var(--texto); font: 15px/1.4 Inter, system-ui, sans-serif; }
+
+.quadro { position: relative; padding: 36px 44px 44px; width: max-content; min-width: 1200px; }
+.cabecalho { display: flex; align-items: baseline; gap: 18px; border-bottom: 1px solid var(--linha); padding-bottom: 14px; margin-bottom: 30px; }
+.cabecalho .num { font: 56px/1 "Bebas Neue", sans-serif; color: var(--laranja); }
+.cabecalho h1 { font: 56px/1 "Bebas Neue", sans-serif; letter-spacing: .5px; font-weight: 400; }
+.cabecalho .sub { margin-left: auto; font: 13px "JetBrains Mono", monospace; color: var(--suave); }
+
+/* legenda de domínios */
+.legenda { display: flex; gap: 22px; font-size: 13px; color: var(--suave); margin-top: 26px; flex-wrap: wrap; }
+.legenda span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; background: var(--c); }
+
+/* setas (desenhadas pelo diagrama.js num SVG por cima) */
+svg.setas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+svg.setas path { fill: none; stroke: #6d6d77; stroke-width: 2; }
+svg.setas path.forte { stroke: var(--laranja); }
+svg.setas path.tracejada { stroke-dasharray: 7 6; }
+svg.setas text { font: 600 13px Inter, sans-serif; fill: var(--texto); }
+svg.setas text.card { font: 700 14px "JetBrains Mono", monospace; fill: var(--laranja); }
+svg.setas rect.pilula { fill: var(--fundo); stroke: var(--linha); }
+
+code, .mono { font-family: "JetBrains Mono", monospace; }
+/* pontas das setas: preenchidas (sem isso herdariam o "fill: none" das linhas) */
+svg.setas marker path { stroke: none; }
+svg.setas marker#ponta path { fill: #6d6d77; }
+svg.setas marker#ponta-forte path { fill: var(--laranja); }

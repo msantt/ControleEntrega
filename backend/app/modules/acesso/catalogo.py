@@ -34,6 +34,14 @@ GRUPOS: list[tuple[str, list[tuple[str, str, int]]]] = [
     ("Despacho", [
         ("despacho:ver", "Ver dashboard e mapa de despacho", 0),
     ]),
+    ("Relatórios", [
+        # Os relatórios de faturamento/entregas/paletes parados usam a mesma
+        # permissão de LEITURA do dado de origem (pedidos:ver, paletes:ver):
+        # não mostram nada que a pessoa já não veja nas listagens.
+        # Produtividade por PESSOA é diferente: expõe desempenho individual
+        # de colegas — por isso tem chave própria e exige nível 3.
+        ("relatorios:equipe", "Ver produtividade da equipe (bipagens por pessoa)", 3),
+    ]),
     ("Acesso", [
         ("usuarios:gerenciar", "Convidar e gerenciar usuários e permissões individuais", 3),
         ("cargos:gerenciar", "Gerenciar setores, cargos e permissões dos cargos", 4),

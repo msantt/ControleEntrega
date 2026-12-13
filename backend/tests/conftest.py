@@ -1,11 +1,13 @@
 import os
 
+
 # precisa vir ANTES de importar o app (as settings são lidas no import)
 def _url_de_teste() -> str:
     """TEST_DATABASE_URL, ou o DATABASE_URL do seu .env com o banco trocado por <nome>_test (nunca toca nos seus dados)."""
     if os.getenv("TEST_DATABASE_URL"):
         return os.environ["TEST_DATABASE_URL"]
     from pathlib import Path
+
     from dotenv import dotenv_values
     base = os.getenv("DATABASE_URL") or dotenv_values(Path(__file__).resolve().parents[1] / ".env").get("DATABASE_URL")
     if not base:
@@ -23,14 +25,19 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 import app.models  # noqa: E402,F401
-from app.core.database import Base, SessionLocal, engine  # noqa: E402
+from app.core.database import (  # noqa: E402
+    Base,
+    SessionLocal,
+    engine,
+    utcnow,  # noqa: E402
+)
 from app.core.email import outbox  # noqa: E402
+
 # Limpa também os limiters por IP: o TestClient usa sempre o mesmo IP
 # ("testclient") em todos os testes, então sem limpar aqui as falhas de um
 # teste travariam o IP do teste seguinte — mesmo sendo testes diferentes.
 from app.core.ratelimit import login_ip_limiter, login_limiter, reset_ip_limiter, reset_limiter  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
-from app.core.database import utcnow  # noqa: E402
 from app.main import app  # noqa: E402
 from app.modules.acesso.catalogo import TODAS  # noqa: E402
 from app.modules.acesso.models import Cargo, CargoPermissao, Setor  # noqa: E402
@@ -57,7 +64,7 @@ def _clean():
     with engine.begin() as c:
         c.execute(text("TRUNCATE palete_eventos, paletes, faturamentos, pedido_itens, pedidos, clientes, "
                        "entregadores, materiais, acesso_auditoria, email_tokens, usuario_permissoes, cargo_permissoes, "
-                       "users, cargos, setores, dispositivos RESTART IDENTITY CASCADE"))
+                       "sessoes, users, cargos, setores, dispositivos RESTART IDENTITY CASCADE"))
 
 
 LEITOR: dict = {}  # cabeçalho do dispositivo de bipagem de teste (recriado a cada teste)

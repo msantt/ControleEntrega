@@ -182,10 +182,10 @@ def test_nivel_minimo_para_acoes_destrutivas(client, cenario, make_user):
     client.post("/faturamentos/9981/paletes", json={"quantidade_por_palete": 2500}, headers=h)
     _, n2 = make_user("n2@t.com", ["paletes:cancelar", "paletes:ver", "nf:excluir", "pedidos:ver"], nivel=2)
     _, n3 = make_user("n3@t.com", ["paletes:cancelar", "paletes:ver"], nivel=3)
-    r = client.post("/paletes/scan", json={"codigo": "45123-9981-001", "para": "CANCELADO"}, headers={**n2, **LEITOR})
+    r = client.post("/paletes/scan", json={"codigo": "45123-9981-001", "para": "CANCELADO", "motivo": "Etiqueta danificada"}, headers={**n2, **LEITOR})
     assert r.status_code == 403 and "nível 3" in r.json()["detail"]
     assert client.delete("/faturamentos/9981", headers=n2).status_code == 403
-    assert client.post("/paletes/scan", json={"codigo": "45123-9981-001", "para": "CANCELADO"}, headers={**n3, **LEITOR}).status_code == 200
+    assert client.post("/paletes/scan", json={"codigo": "45123-9981-001", "para": "CANCELADO", "motivo": "Etiqueta danificada"}, headers={**n3, **LEITOR}).status_code == 200
 
 
 def test_proximos_so_mostra_o_que_o_usuario_pode(client, cenario, motorista):

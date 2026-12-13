@@ -3,21 +3,21 @@ import { useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDebounce } from '../../shared/hooks/useDebounce'
 import { useToast } from '../../shared/ui/Toast'
+import { usePageSize } from '../auth/AuthContext'
 import { faturamentosApi, pedidosApi } from './api'
-
-export const PEDIDOS_PAGE = 15
 
 export function usePedidosList() {
   const [page, setPage] = useState(0)
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('')
   const dq = useDebounce(q)
+  const pageSize = usePageSize() // preferência do usuário (20/50/100)
   const list = useQuery({
-    queryKey: ['pedidos', { page, q: dq, status }],
-    queryFn: () => pedidosApi.list({ skip: page * PEDIDOS_PAGE, limit: PEDIDOS_PAGE, q: dq, status }),
+    queryKey: ['pedidos', { page, q: dq, status, pageSize }],
+    queryFn: () => pedidosApi.list({ skip: page * pageSize, limit: pageSize, q: dq, status }),
     placeholderData: keepPreviousData,
   })
-  return { list, page, setPage, q, setQ: (v) => { setQ(v); setPage(0) }, status, setStatus: (v) => { setStatus(v); setPage(0) } }
+  return { list, pageSize, page, setPage, q, setQ: (v) => { setQ(v); setPage(0) }, status, setStatus: (v) => { setStatus(v); setPage(0) } }
 }
 
 export function useCriarPedido(onDone) {

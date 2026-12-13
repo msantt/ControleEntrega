@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.tipos import Dinheiro
 from app.modules.faturamentos.models import FaturamentoStatus
 from app.modules.pedidos.domain import NUMERO_RE
 
@@ -32,7 +33,7 @@ class FaturamentoOut(BaseModel):
     pedido_numero: str
     cliente_nome: str
     quantidade: int
-    valor: Decimal | None
+    valor: Dinheiro | None
     emitido_em: date
     status: FaturamentoStatus
     motivo_cancelamento: str | None = None

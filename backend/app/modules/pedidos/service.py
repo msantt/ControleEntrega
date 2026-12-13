@@ -59,7 +59,7 @@ class PedidoService:
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict(f"Já existe o pedido {data.numero}")
+            raise Conflict(f"Já existe o pedido {data.numero}") from None
         self.db.refresh(pedido)
         return pedido
 
@@ -113,4 +113,4 @@ class PedidoService:
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict("Pedido já tem faturamento/paletes e não pode ser excluído")
+            raise Conflict("Pedido já tem faturamento/paletes e não pode ser excluído") from None

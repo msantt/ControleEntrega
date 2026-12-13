@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "formatters": {
+    "padrao": {"format": "%(asctime)s | %(levelname)s | pid %(process)d | %(name)s | %(message)s"}
+  },
+  "handlers": {
+    "arquivo": {"class": "logging.FileHandler", "filename": "../logs/backend.log", "encoding": "utf-8", "formatter": "padrao"}
+  },
+  "loggers": {
+    "uvicorn": {"handlers": ["arquivo"], "level": "INFO", "propagate": false},
+    "uvicorn.access": {"handlers": ["arquivo"], "level": "INFO", "propagate": false}
+  },
+  "root": {"handlers": ["arquivo"], "level": "INFO"}
+}

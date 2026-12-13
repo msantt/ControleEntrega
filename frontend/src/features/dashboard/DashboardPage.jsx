@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { STATUS_PALETE, STATUS_PEDIDO, fmtDateTime, fmtDay, fmtNum } from '../../shared/format'
 import { Badge, Empty, ErrorBox, Loading, PageHead } from '../../shared/ui'
+import { useAuth } from '../auth/AuthContext'
 import { useFeed, useResumo } from '../despacho/useDespacho'
 
 const sum = (o, keys) => keys.reduce((s, k) => s + (o?.[k] ?? 0), 0)
 
 export default function DashboardPage() {
-  const [dias, setDias] = useState(7)
+  const { prefs } = useAuth()
+  const [dias, setDias] = useState(prefs.dashboard_dias) // período padrão = preferência do usuário
   const { data, isLoading, error } = useResumo(dias)
   const feed = useFeed()
   if (isLoading) return <Loading />

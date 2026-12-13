@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>ControleEntrega - Modelo conceitual</title>
+<link rel="stylesheet" href="estilo.css">
+<style>
+  /* grade fixa: caixas na mesma linha/coluna ficam alinhadas e as setas saem retas */
+  .grade { display: grid; grid-template-columns: repeat(5, 236px); grid-auto-rows: 118px; column-gap: 132px; row-gap: 74px; }
+  .ent { background: var(--painel); border: 1px solid var(--linha); border-top: 4px solid var(--c); border-radius: 10px; padding: 12px 15px; align-self: center; }
+  .ent h2 { font: 26px/1 "Bebas Neue", sans-serif; font-weight: 400; letter-spacing: .6px; margin-bottom: 6px; }
+  .ent p { font-size: 13px; color: var(--suave); }
+  .ent code { color: var(--texto); font-size: 12px; }
+  .op { --c: var(--operacao); } .cad { --c: var(--cadastro); } .ac { --c: var(--acesso); } .seg { --c: var(--seguranca); }
+  .regras { grid-column: 4 / span 2; grid-row: 4; align-self: start; background: var(--painel-2); border: 1px dashed var(--linha); border-radius: 10px; padding: 14px 18px; font-size: 13.5px; color: var(--suave); }
+  .regras b { color: var(--laranja); font-weight: 600; }
+  .regras li { margin: 3px 0 3px 16px; }
+</style>
+</head>
+<body>
+<div class="quadro">
+  <div class="cabecalho"><span class="num">01</span><h1>Modelo conceitual</h1><span class="sub">o negócio, sem tabelas · ControleEntrega 6.3</span></div>
+
+  <div class="grade">
+    <div class="ent cad" id="cliente" style="grid-area:1/1"><h2>Cliente</h2><p>Quem recebe a carga. Documento, endereço e localização.</p></div>
+    <div class="ent op" id="pedido" style="grid-area:1/2"><h2>Pedido</h2><p>Ex.: <code>45123</code>. Status <b>derivado</b> dos paletes.</p></div>
+    <div class="ent op" id="nf" style="grid-area:1/3"><h2>Nota Fiscal</h2><p>Quanto do pedido foi faturado. Pode ser parcial; cancela com motivo.</p></div>
+    <div class="ent op" id="palete" style="grid-area:1/4"><h2>Palete</h2><p>Unidade física rastreada. <code>45123-9981-001</code> vai no QR.</p></div>
+    <div class="ent cad" id="entregador" style="grid-area:1/5"><h2>Entregador</h2><p>Motorista que leva o palete. CPF e placa.</p></div>
+
+    <div class="ent cad" id="material" style="grid-area:2/2"><h2>Material</h2><p>O produto do pedido (com unidade de medida).</p></div>
+    <div class="ent op" id="evento" style="grid-area:2/4"><h2>Evento do palete</h2><p>Cada bipada: de → para, quem, onde e por quê.</p></div>
+    <div class="ent seg" id="dispositivo" style="grid-area:2/5"><h2>Coletor</h2><p>Leitor de bipagem com token próprio (bloqueável).</p></div>
+
+    <div class="ent ac" id="setor" style="grid-area:3/1"><h2>Setor</h2><p>PCP, Faturamento, Expedição, Logística.</p></div>
+    <div class="ent ac" id="cargo" style="grid-area:3/2"><h2>Cargo</h2><p>Ex.: Faturista. Nível 1–4 (quem manda em quem).</p></div>
+    <div class="ent ac" id="usuario" style="grid-area:3/4"><h2>Usuário</h2><p>Login por email. Preferências seguem a pessoa.</p></div>
+    <div class="ent seg" id="sessao" style="grid-area:3/5"><h2>Sessão</h2><p>Um login em um PC. Encerrável na hora.</p></div>
+
+    <div class="ent ac" id="permissao" style="grid-area:4/2"><h2>Permissão</h2><p>Uma ação: <code>nf:criar</code>, <code>paletes:entregar</code>…</p></div>
+    <div class="regras">
+      <b>Regras que o modelo garante</b>
+      <ul>
+        <li>NF nunca passa do saldo do pedido; cancelar devolve o saldo.</li>
+        <li>Palete só anda pela máquina de estados (ver fluxo do palete).</li>
+        <li>Nada some: cancelamentos viram status + motivo, e toda bipada vira evento.</li>
+        <li>Permissão é conferida no servidor a cada ação, não só escondida na tela.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="legenda">
+    <span style="--c:var(--operacao)">Operação</span>
+    <span style="--c:var(--cadastro)">Cadastros</span>
+    <span style="--c:var(--acesso)">Acesso (quem pode o quê)</span>
+    <span style="--c:var(--seguranca)">Segurança (sessões e coletores)</span>
+    <span style="--c:transparent;color:var(--laranja)" class="mono">1 · N = um para muitos</span>
+  </div>
+</div>
+
+<script type="application/json" id="ligacoes">[
+  {"de": "cliente", "para": "pedido", "rotulo": "faz", "card": ["1", "N"], "estilo": "forte"},
+  {"de": "pedido", "para": "nf", "rotulo": "faturado em", "card": ["1", "N"], "estilo": "forte"},
+  {"de": "nf", "para": "palete", "rotulo": "gera", "card": ["1", "N"], "estilo": "forte"},
+  {"de": "entregador", "para": "palete", "rotulo": "leva", "card": ["1", "N"]},
+  {"de": "pedido", "para": "material", "rotulo": "contém (qtd)", "card": ["N", "M"]},
+  {"de": "palete", "para": "evento", "rotulo": "registra", "card": ["1", "N"], "estilo": "forte"},
+  {"de": "dispositivo", "para": "evento", "rotulo": "lê", "card": ["1", "N"]},
+  {"de": "usuario", "para": "evento", "rotulo": "bipa", "card": ["1", "N"]},
+  {"de": "setor", "para": "cargo", "rotulo": "agrupa", "card": ["1", "N"]},
+  {"de": "cargo", "para": "usuario", "rotulo": "exercido por", "card": ["1", "N"]},
+  {"de": "cargo", "para": "permissao", "rotulo": "concede", "card": ["N", "M"]},
+  {"de": "usuario", "para": "permissao", "rotulo": "exceção individual", "card": ["N", "M"], "estilo": "tracejada"},
+  {"de": "usuario", "para": "sessao", "rotulo": "abre", "card": ["1", "N"]}
+]</script>
+<script src="diagrama.js"></script>
+</body>
+</html>

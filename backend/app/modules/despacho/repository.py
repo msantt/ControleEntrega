@@ -1,13 +1,13 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.tempo import FUSO, hoje_local
 from app.modules.clientes.models import Cliente
+from app.modules.faturamentos.models import Faturamento
 from app.modules.paletes.models import Palete, PaleteEvento, PaleteStatus
 from app.modules.pedidos.models import Pedido
-
-BRT = timezone(timedelta(hours=-3))
 
 
 class DespachoRepository:
@@ -42,7 +42,8 @@ class DespachoRepository:
         # número fixo de queries, não 1 por palete.
         stmt = (select(Palete).where(Palete.status == status)
                 .options(joinedload(Palete.pedido).joinedload(Pedido.cliente),
-                         joinedload(Palete.faturamento),
+                         joinedload(Palete.pedido).lazyload(Pedido.itens),  # o card não mostra itens
+                         joinedload(Palete.faturamento).lazyload(Faturamento.pedido),
                          joinedload(Palete.entregador))
                 .order_by(Palete.updated_at.desc()).limit(limit))
         return list(self.db.scalars(stmt).unique().all())
@@ -52,9 +53,9 @@ class DespachoRepository:
         return {s.value: n for s, n in rows}
 
     def serie_diaria(self, dias: int) -> list[dict]:
-        hoje = datetime.now(BRT).date()
+        hoje = hoje_local()
         inicio = hoje - timedelta(days=dias - 1)
-        dia = func.date(func.timezone("America/Sao_Paulo", PaleteEvento.criado_em))
+        dia = func.date(func.timezone(FUSO, PaleteEvento.criado_em))
         rows = self.db.execute(
             select(dia, PaleteEvento.para_status, func.count())
             .where(PaleteEvento.para_status.in_(["ENTREGUE", "RECUSADO"]), dia >= inicio)
@@ -83,6 +84,7 @@ class DespachoRepository:
         # lazy="joined" no modelo e vêm na query principal.
         stmt = (select(PaleteEvento)
                 .options(selectinload(PaleteEvento.palete).joinedload(Palete.pedido).joinedload(Pedido.cliente),
-                         selectinload(PaleteEvento.palete).joinedload(Palete.faturamento))
+                         selectinload(PaleteEvento.palete).joinedload(Palete.pedido).lazyload(Pedido.itens),
+                         selectinload(PaleteEvento.palete).joinedload(Palete.faturamento).lazyload(Faturamento.pedido))
                 .order_by(PaleteEvento.id.desc()).limit(limit))
         return list(self.db.scalars(stmt).unique().all())

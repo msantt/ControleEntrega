@@ -32,7 +32,7 @@ CARGOS_PADRAO = [
     ("Logística", "Entregador", 1, ["despacho:ver", "paletes:ver"] + _BIPAR_CAMPO),
     ("Expedição", "Auxiliar de Expedição", 1, _EXPEDICAO),
     ("Expedição", "Analista de Expedição", 2, _EXPEDICAO_ANALISTA),
-    ("Expedição", "Coordenador de Expedição", 3, _EXPEDICAO_ANALISTA + ["paletes:cancelar"]),
+    ("Expedição", "Coordenador de Expedição", 3, _EXPEDICAO_ANALISTA + ["paletes:cancelar", "relatorios:equipe"]),
     ("PCP", "Analista de PCP", 2, ["clientes:ver", "materiais:ver", "pedidos:ver", "pedidos:criar", "paletes:ver",
                                    "paletes:gerar", "despacho:ver"]),
     ("PCP", "Coordenador de PCP", 3, ["clientes:ver", "clientes:editar", "materiais:ver", "materiais:editar",
@@ -41,7 +41,7 @@ CARGOS_PADRAO = [
     ("Faturamento", "Faturista", 2, ["clientes:ver", "pedidos:ver", "nf:criar", "paletes:ver", "paletes:gerar", "despacho:ver"]),
     ("Faturamento", "Coordenador de Faturamento", 3, ["clientes:ver", "pedidos:ver", "nf:criar", "nf:excluir", "paletes:ver",
                                                       "paletes:gerar", "despacho:ver"]),
-    ("Logística", "Gerente de Logística", 4, _EXPEDICAO_ANALISTA + ["paletes:cancelar", "entregadores:editar", "clientes:ver",
+    ("Logística", "Gerente de Logística", 4, _EXPEDICAO_ANALISTA + ["paletes:cancelar", "relatorios:equipe", "entregadores:editar", "clientes:ver",
                                                                    "materiais:ver", "pedidos:criar", "nf:criar", "nf:excluir"]),
 ]
 

@@ -11,6 +11,7 @@ export const PAINEIS = [
       { to: '/despacho', label: 'Despacho', perms: ['despacho:ver'] },
       { to: '/bipagem', label: 'Bipagem', perms: ['paletes:ver'] },
       { to: '/pedidos', label: 'Pedidos', perms: ['pedidos:ver'] },
+      { to: '/relatorios', label: 'Relatórios', perms: ['pedidos:ver', 'despacho:ver', 'paletes:ver', 'relatorios:equipe'] },
     ],
   },
   {

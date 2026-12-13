@@ -35,7 +35,7 @@ class CrudService(Generic[T]):
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict(self.duplicate_msg)
+            raise Conflict(self.duplicate_msg) from None
         return obj
 
     def update(self, codigo: str, data: dict) -> T:
@@ -49,7 +49,7 @@ class CrudService(Generic[T]):
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict(self.duplicate_msg)
+            raise Conflict(self.duplicate_msg) from None
         return obj
 
     def delete(self, codigo: str) -> None:
@@ -59,4 +59,4 @@ class CrudService(Generic[T]):
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
-            raise Conflict(f"{self.label} está em uso (pedidos/paletes vinculados) e não pode ser excluído; desative-o")
+            raise Conflict(f"{self.label} está em uso (pedidos/paletes vinculados) e não pode ser excluído; desative-o") from None
