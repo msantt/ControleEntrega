@@ -30,7 +30,7 @@ def _client_ip(request: Request) -> str | None:
     # pode inventar esse cabeçalho e falsificar o IP (e furar ou travar o limite
     # de outra pessoa). Atrás de um proxy REVERSO CONFIÁVEL, o certo seria ler o
     # primeiro X-Forwarded-For só se o proxy for de confiança e limpar o resto;
-    # no PC da empresa, sem proxy na frente, client.host basta e é o mais seguro.
+    # no servidor da rede interna, sem proxy na frente, client.host basta e é o mais seguro.
     return request.client.host if request.client else None
 
 

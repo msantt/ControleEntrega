@@ -1,5 +1,5 @@
 # Testa o INSTALADOR num Windows de verdade (máquina do GitHub, apagada no fim).
-# É o mais perto de "PC novo da empresa" que dá para automatizar:
+# É o mais perto de "PC novo de um cliente" que dá para automatizar:
 #   1. instala do zero, sem perguntas (-SemPerguntas), modo rede, com dados de demonstração;
 #   2. roda de novo (atualização): não pode pedir senha nem perder dados;
 #   3. abre pelo launcher com vários processos e encerra com o "Parar" (nenhum processo pode sobrar);

@@ -1,6 +1,6 @@
 # CI: a cada push/PR roda os testes do backend (com Postgres de verdade),
 # o lint (ruff), confere se os models batem com as migrations e compila o front.
-# Se algo quebrar, o "X" vermelho aparece no commit antes de ir para o PC da empresa.
+# Se algo quebrar, o "X" vermelho aparece no commit antes de chegar ao servidor de produção.
 name: CI
 
 on:

@@ -1,5 +1,5 @@
 # Release: gera o ZIP pronto para instalar, COM a tela já compilada (frontend/dist).
-# Assim o PC da empresa não precisa de Node.js: baixa o ZIP, extrai, duplo clique
+# Assim o PC do servidor não precisa de Node.js: baixa o ZIP, extrai, duplo clique
 # em instalador\Instalar-Servidor.bat.
 #
 # Como disparar:
