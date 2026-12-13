@@ -117,7 +117,8 @@ def configurar(caminho: Path, rede: bool, interativo: bool) -> dict[str, str]:
         senha = perguntar("Senha do administrador (8+ caracteres, letras e números)", "", segredo=True,
                           interativo=interativo) or secrets.token_urlsafe(12) + "1a"
         if not interativo:
-            print(f"- Senha do admin gerada: {senha}  (anote e troque no primeiro acesso)")
+            # A senha não vai para a tela: a saída do instalador pode acabar em log.
+            print("- Senha do admin gerada: veja ADMIN_PASSWORD no backend/.env (troque no primeiro acesso).")
         novo["ADMIN_PASSWORD"] = senha
 
     porta = atual.get("PORT") or "8000"
