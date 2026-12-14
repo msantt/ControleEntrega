@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · versões em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [6.3.1] - 2026-12-14
+
+### Corrigido
+- **Instalação parava em "Nao consegui criar as tabelas"** com `permissão negada para tabela alembic_version` quando o banco `controle_entrega` já existia com tabelas de **outro usuário** do PostgreSQL (tentativa anterior, pgAdmin ou o próprio `postgres`). O instalador trocava o dono do banco, mas não o das tabelas, e quando o `.env` já conectava dizia "nada a fazer" sem conferir se o usuário conseguia alterá-las. Agora o `preparar_banco` confere se o usuário do `.env` é dono de tudo no schema `public`; se não for, pede a senha do `postgres` uma vez e passa schema, tabelas, views, sequências e tipos para ele, sem mudar a senha do banco nem apagar dados.
+- `tests/test_preparar_banco.py`: banco existente com tabelas de outro usuário e `.env` que conecta mas não manda nas tabelas (os dois falhavam com o mesmo erro antes da correção).
+
 ## [6.3.0] - 2026-12-11
 
 Instalação em **1 clique**: antes era preciso instalar Python, Node e PostgreSQL à mão e criar o banco com SQL no pgAdmin.

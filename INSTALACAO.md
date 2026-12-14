@@ -69,6 +69,7 @@ Qualquer erro vira uma **janela de aviso** com o caminho do log. Logs em `logs\l
 | Instalador: "este Windows nao tem o winget" | Windows antigo: instale o *Instalador de Aplicativo* pela Microsoft Store, ou instale Python/PostgreSQL à mão e rode de novo |
 | Instalador: senha do `postgres` incorreta 3 vezes | Esqueceu a senha do PostgreSQL que já existia: redefina pelo `pg_hba.conf` (troque `scram-sha-256` por `trust` em `127.0.0.1`, reinicie o serviço, `ALTER USER postgres PASSWORD '...'`, volte o `pg_hba.conf`) |
 | Instalador: "Instalei o X, mas esta janela ainda nao o enxerga" | Raro: o Windows não atualizou o PATH. Feche e rode o instalador de novo |
+| Instalador: "Nao consegui criar as tabelas" com `permissao negada para tabela alembic_version` (6.3.0) | O banco já existia com tabelas de outro usuário do PostgreSQL. Atualize para a 6.3.1 e rode o instalador de novo: ele pede a senha do `postgres` e passa as tabelas para o usuário do sistema |
 | "Nao consegui atualizar o banco de dados" | PostgreSQL desligado, ou usuário/senha/banco do `DATABASE_URL` não existem |
 | Servidor para ao iniciar, log fala de `SECRET_KEY` | `.env` com chave de exemplo/curta: rode `backend\.venv\Scripts\python -m app.scripts.configurar` |
 | Outro PC não abre | Servidor instalado sem "outros PCs" (`HOST=127.0.0.1`), firewall bloqueando a 8000, ou rede marcada como *Pública* no Windows |
