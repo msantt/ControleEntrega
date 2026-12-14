@@ -236,7 +236,7 @@ try {
         if ($SemPerguntas) { Falha "Ja existe um PostgreSQL e a senha do 'postgres' (CE_PG_ADMIN_SENHA) nao veio ou esta errada." }
         if ($tentativa -gt 3) { Falha "Senha do 'postgres' incorreta 3 vezes. Se esqueceu, veja INSTALACAO.md (Problemas comuns)." }
         Write-Host "  Ja existe um PostgreSQL neste PC. Preciso da senha do usuario 'postgres' UMA vez,"
-        Write-Host "  so para criar o banco do sistema (ela nao e gravada)."
+        Write-Host "  so para criar o banco do sistema ou acertar o dono das tabelas (ela nao e gravada)."
         $seg = Read-Host "  Senha do usuario 'postgres'" -AsSecureString
         $env:CE_PG_ADMIN_SENHA = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($seg))
     }

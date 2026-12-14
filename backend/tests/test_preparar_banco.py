@@ -12,7 +12,15 @@ from psycopg import sql
 from sqlalchemy.engine import make_url
 
 from app.scripts.configurar import ler_env
-from app.scripts.preparar_banco import INACESSIVEL, PRECISA_SENHA, PRONTO, SENHA_ERRADA, preparar
+from app.scripts.preparar_banco import (
+    INACESSIVEL,
+    PRECISA_SENHA,
+    PRONTO,
+    SENHA_ERRADA,
+    conecta,
+    pode_migrar,
+    preparar,
+)
 
 URL = make_url(os.environ["DATABASE_URL"])
 ADMIN = {"host": URL.host or "localhost", "porta": str(URL.port or 5432),
@@ -67,3 +75,61 @@ def test_postgres_inacessivel(tmp_path):
     env = tmp_path / ".env"
     env.write_text("")
     assert preparar(env, **{**ADMIN, "porta": "1"}) == INACESSIVEL  # porta onde nada escuta
+
+
+# ---------------------------------------------------------------------------------------------
+# Banco que já existia com tabelas de OUTRO usuário (tentativa anterior, pgAdmin, usuário postgres).
+# Antes: o instalador dizia "nada a fazer" e as migrations paravam em
+# "permissão negada para tabela alembic_version".
+# ---------------------------------------------------------------------------------------------
+def _como_admin(banco: str):
+    return psycopg.connect(host=ADMIN["host"], port=ADMIN["porta"], user=URL.username, password=URL.password,
+                           dbname=banco, autocommit=True)
+
+
+def _tabelas_do_admin(banco: str) -> None:
+    """Simula a tentativa anterior: tabelas criadas pelo superusuário, não pelo usuário do sistema."""
+    with _como_admin(banco) as c:
+        c.execute("CREATE TABLE alembic_version (version_num varchar(32) PRIMARY KEY)")
+        c.execute("INSERT INTO alembic_version VALUES ('0005')")
+        c.execute("CREATE TABLE clientes (id serial PRIMARY KEY, nome text)")  # serial = sequência presa à coluna
+        c.execute("CREATE VIEW v_clientes AS SELECT nome FROM clientes")
+
+
+def _consegue_migrar(url: str) -> None:
+    with psycopg.connect(url.replace("+psycopg", "")) as c:
+        c.execute("SELECT version_num FROM alembic_version").fetchone()
+        c.execute("UPDATE alembic_version SET version_num = '0007'")
+        c.execute("ALTER TABLE clientes ADD COLUMN lat double precision")  # migration precisa ser dona
+        c.execute("INSERT INTO clientes (nome) VALUES ('ok')")  # e usar a sequência do id
+
+
+def test_banco_existente_com_tabelas_de_outro_usuario(tmp_path, nomes):
+    with _como_admin("postgres") as c:
+        c.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(nomes)))
+    _tabelas_do_admin(nomes)
+    env = tmp_path / ".env"
+    env.write_text("")
+    assert preparar(env, **ADMIN, papel=nomes, banco=nomes) == PRONTO
+    url = ler_env(env)["DATABASE_URL"]
+    assert pode_migrar(url)
+    _consegue_migrar(url)
+
+
+def test_env_conecta_mas_tabelas_sao_de_outro_usuario(tmp_path, nomes):
+    """O caso real: o .env já conecta ("nada a fazer"), mas o usuário não manda nas tabelas."""
+    env = tmp_path / ".env"
+    env.write_text("")
+    assert preparar(env, **ADMIN, papel=nomes, banco=nomes) == PRONTO
+    url = ler_env(env)["DATABASE_URL"]
+    _tabelas_do_admin(nomes)
+    assert conecta(url) and not pode_migrar(url)
+
+    # sem a senha do superusuário não dá para consertar: o instalador pede a senha
+    assert preparar(env, host=ADMIN["host"], porta=ADMIN["porta"], admin_senha=None, papel=nomes, banco=nomes) \
+        == PRECISA_SENHA
+    assert preparar(env, **ADMIN, papel=nomes, banco=nomes) == PRONTO
+    assert ler_env(env)["DATABASE_URL"] == url  # senha do banco NÃO muda: só os donos das tabelas
+    _consegue_migrar(url)
+    # e na próxima atualização volta a ser "nada a fazer", sem pedir senha
+    assert preparar(env, host=ADMIN["host"], porta=ADMIN["porta"], admin_senha=None, papel=nomes, banco=nomes) == PRONTO

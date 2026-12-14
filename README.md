@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/msantt/ControleEntrega/actions/workflows/ci.yml/badge.svg)](https://github.com/msantt/ControleEntrega/actions/workflows/ci.yml)
 [![Instalador Windows](https://github.com/msantt/ControleEntrega/actions/workflows/instalador-windows.yml/badge.svg)](https://github.com/msantt/ControleEntrega/actions/workflows/instalador-windows.yml)
-![versão](https://img.shields.io/badge/vers%C3%A3o-6.3.0-ff7a1a)
+![versão](https://img.shields.io/badge/vers%C3%A3o-6.3.1-ff7a1a)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
